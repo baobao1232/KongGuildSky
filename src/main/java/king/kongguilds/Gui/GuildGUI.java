@@ -329,7 +329,7 @@ public class GuildGUI {
 
         ItemStack[] realItems = storage.getContents();
 
-        for (int i = 0; i < DONATE_SLOTS.length; i++) {
+        for (int i = 0; i < Math.min(DONATE_SLOTS.length, realItems.length); i++) {
             ItemStack item = realItems[i];
             if (item == null || item.getType() == Material.AIR) continue;
 

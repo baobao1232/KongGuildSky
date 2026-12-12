@@ -18,6 +18,7 @@ import java.util.*;
 
 
 public class Guild {
+    private static final int SHARED_STORAGE_SIZE = 36;
     private String name;
     private UUID leader;
     private Map<UUID, Member> members = new HashMap<>();
@@ -63,8 +64,8 @@ public class Guild {
         String playerName = offlinePlayer.getName();
         addMember(leader, playerName, Guild.RankType.LEADER, "Leader", 0);
 
-        // Tạo inventory kho chung 27 slot
-        sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
+        // Tạo inventory kho chung theo kích thước thống nhất
+        sharedStorageInventory = Bukkit.createInventory(null, SHARED_STORAGE_SIZE, "Kho chung guild: " + name);
 
         // Load kho chung từ base64 nếu có
         loadSharedStorage();
@@ -76,7 +77,7 @@ public class Guild {
 
         // Tạo inventory nếu null (khi load lại từ file)
         if (sharedStorageInventory == null) {
-            sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
+            sharedStorageInventory = Bukkit.createInventory(null, SHARED_STORAGE_SIZE, "Kho chung guild: " + name);
         }
 
         loadSharedStorage();
@@ -305,15 +306,19 @@ public class Guild {
     // ---------------- KHO CHUNG ------------------
 
     private void createSharedStorageInventory() {
-        // Tạo inventory 27 slots cho kho chung, tiêu chuẩn
-        this.sharedStorageInventory = Bukkit.createInventory(null, 36, "Kho Chung Guild " + name);
+        // Kích thước kho chung thống nhất cho cả dữ liệu cũ và mới
+        this.sharedStorageInventory = Bukkit.createInventory(null, SHARED_STORAGE_SIZE, "Kho Chung Guild " + name);
         // **Không gọi loadSharedStorage() ở đây!**
     }
 
     public Inventory getSharedStorageInventory() {
         if (sharedStorageInventory == null) {
             createSharedStorageInventory();
-            loadSharedStorage();  // Nên gọi load sau khi tạo inventory
+            loadSharedStorage();
+        } else if (sharedStorageInventory.getSize() < SHARED_STORAGE_SIZE) {
+            ItemStack[] previous = sharedStorageInventory.getContents();
+            createSharedStorageInventory();
+            sharedStorageInventory.setContents(previous);
         }
         return sharedStorageInventory;
     }
