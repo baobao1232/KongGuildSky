@@ -1,18 +1,10 @@
 package king.kongguilds.Command;
 
-import com.sk89q.worldedit.extent.clipboard.Clipboard;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormat;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormats;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardReader;
-import king.kongguilds.Base.BaseData;
-import king.kongguilds.Base.BaseHologramManager;
-import king.kongguilds.Fawe.SelectedPositionsManager;
 import king.kongguilds.Gui.GuildGUI;
 import king.kongguilds.Manager.GuildManager;
 import king.kongguilds.Manager.MessageManager;
 import king.kongguilds.Model.Guild;
 import king.kongguilds.Model.Member;
-import king.kongguilds.WorldGuard.BaseRegionManager;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -28,7 +20,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.*;
 
-public class GuildCommands implements CommandExecutor {
+public class GuildCommands implements CommandExecutor, org.bukkit.command.TabCompleter {
 
     private final GuildManager guildManager;
     private final MessageManager messageManager;
@@ -52,7 +44,7 @@ public class GuildCommands implements CommandExecutor {
         boolean isAdmin = player.hasPermission("guild.admin");
 
         if (args.length == 0) {
-            player.sendMessage(messageManager.getMessage("member", "usage"));
+            if(guild!=null)GuildGUI.openGuildInfoGUI(player,guild,0);else player.sendMessage("§e/g create <tên> | /g accept");
             return true;
         }
 
@@ -61,6 +53,7 @@ public class GuildCommands implements CommandExecutor {
            ========================= */
         switch (args[0].toLowerCase()) {
             case "create":
+                if(args.length!=2){player.sendMessage("§c/g create <tên>");return true;}
                 switch (guildManager.createGuild(player, args[1])) {
                     case SUCCESS -> {}
                     case ALREADY_IN_GUILD -> player.sendMessage("§cBạn đã có guild.");
@@ -74,6 +67,7 @@ public class GuildCommands implements CommandExecutor {
                 return true;
 
             case "disband":
+                if(args.length!=2||!args[1].equalsIgnoreCase("confirm")){player.sendMessage("§cDùng /g disband confirm để giải tán vĩnh viễn.");return true;}
                 guildManager.disbandGuild(player);
                 return true;
 
@@ -99,9 +93,7 @@ public class GuildCommands implements CommandExecutor {
                 Member inviter = guild.getMembers().get(player.getUniqueId());
                 if (inviter == null) return true;
 
-                if (!inviter.getRank().equalsIgnoreCase("Leader")
-                        && !inviter.getRank().equalsIgnoreCase("Officer")
-                        && !inviter.getRank().equalsIgnoreCase("Co-Leader")) {
+                if (Guild.RankType.parse(inviter.getRank()).getLevel()<2) {
                     player.sendMessage("§cBạn không có quyền mời.");
                     return true;
                 }
@@ -131,16 +123,6 @@ public class GuildCommands implements CommandExecutor {
                     return true;
                 }
 
-                if (guild.getBaseID() == null || BaseData.getBaseClaim(guild.getBaseID()) == null) {
-                    player.sendMessage("§cGuild của bạn chưa sở hữu base.");
-                    return true;
-                }
-
-                if (!guildManager.isPlayerInTheirOwnBase(player)) {
-                    player.sendMessage("§cBạn phải đứng trong base guild để donate.");
-                    return true;
-                }
-
                 GuildGUI.openDonateGUI(player, guild);
                 return true;
 
@@ -156,7 +138,7 @@ public class GuildCommands implements CommandExecutor {
 
             case "accept":
                 guildManager.acceptInvite(player);
-                player.sendMessage(messageManager.getMessage("member", "accept_success"));
+
                 return true;
 
             case "reject":
@@ -199,9 +181,8 @@ public class GuildCommands implements CommandExecutor {
 
                 case "reload":
                     try {
-                        guildManager.asyncLoadGuilds(() ->
-                                player.sendMessage("§aReload guilds thành công!")
-                        );
+                        plugin.reloadConfig();king.kongguilds.Config.GuildConfig.load(plugin);
+                        player.sendMessage("§aĐã tải lại cấu hình.");
                         messageManager.load(new File(plugin.getDataFolder(), "messages.yml"));
                     } catch (IOException e) {
                         player.sendMessage("§cReload thất bại.");
@@ -214,8 +195,8 @@ public class GuildCommands implements CommandExecutor {
                     Guild gExp = guildManager.getGuild(args[2]);
                     if (gExp == null) return true;
 
-                    int exp = Integer.parseInt(args[3]);
-                    gExp.addExp(exp);
+                    int exp;try{exp=Integer.parseInt(args[3]);if(exp<=0)throw new NumberFormatException();}catch(NumberFormatException ex){player.sendMessage("§cSố EXP không hợp lệ.");return true;}
+                    gExp.addExp(exp);guildManager.saveGuildSync(gExp.getName());
                     player.sendMessage("§aĐã cộng " + exp + " exp cho guild.");
                     return true;
 
@@ -224,8 +205,8 @@ public class GuildCommands implements CommandExecutor {
                     Guild gLvl = guildManager.getGuild(args[2]);
                     if (gLvl == null) return true;
 
-                    int lvl = Integer.parseInt(args[3]);
-                    gLvl.addLevel(lvl);
+                    int lvl;try{lvl=Integer.parseInt(args[3]);if(lvl<=0)throw new NumberFormatException();}catch(NumberFormatException ex){player.sendMessage("§cSố level không hợp lệ.");return true;}
+                    gLvl.addLevel(lvl);guildManager.saveGuildSync(gLvl.getName());
                     player.sendMessage("§aĐã cộng " + lvl + " level cho guild.");
                     return true;
             }
@@ -233,5 +214,13 @@ public class GuildCommands implements CommandExecutor {
 
         player.sendMessage(messageManager.getMessage("member", "usage"));
         return true;
+    }
+    @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args){
+        List<String> options=new ArrayList<>();
+        if(args.length==1){options.addAll(List.of("create","info","invite","accept","reject","leave","disband","donate","storage","chat"));if(s.hasPermission("guild.admin"))options.add("admin");}
+        if(args.length==2&&args[0].equalsIgnoreCase("invite"))for(Player p:Bukkit.getOnlinePlayers())options.add(p.getName());
+        if(args.length==2&&args[0].equalsIgnoreCase("disband"))options.add("confirm");
+        if(args.length==2&&args[0].equalsIgnoreCase("admin")&&s.hasPermission("guild.admin"))options.addAll(List.of("reload","addexp","addlevel"));
+        String prefix=args[args.length-1].toLowerCase(Locale.ROOT);return options.stream().filter(v->v.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
     }
 }
