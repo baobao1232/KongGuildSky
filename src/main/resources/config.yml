@@ -9,3 +9,75 @@ guild-levels:
   '8': 100000
   '9': 180000
   '10': 300000
+
+# Phase 02: giới hạn thành viên theo cấp Guild
+member-limit:
+  default: 10
+  levels:
+    '1': 10
+    '2': 15
+    '3': 20
+    '4': 25
+    '5': 30
+    '6': 35
+    '7': 40
+    '8': 45
+    '9': 50
+    '10': 60
+
+ranks:
+  leader:
+    display-name: 'Leader'
+    permissions:
+      invite: true
+      kick: true
+      approve: true
+      donate: true
+      request: true
+      edit-rank: true
+      upgrade: true
+      edit-info: true
+  coleader:
+    display-name: 'Co-Leader'
+    permissions:
+      invite: true
+      kick: true
+      approve: true
+      donate: true
+      request: true
+      edit-rank: true
+      upgrade: true
+      edit-info: true
+  moderator:
+    display-name: 'Moderator'
+    permissions:
+      invite: true
+      kick: true
+      approve: false
+      donate: true
+      request: true
+      edit-rank: false
+      upgrade: false
+      edit-info: false
+  officer:
+    display-name: 'Officer'
+    permissions:
+      invite: true
+      kick: false
+      approve: false
+      donate: true
+      request: true
+      edit-rank: false
+      upgrade: false
+      edit-info: false
+  member:
+    display-name: 'Member'
+    permissions:
+      invite: false
+      kick: false
+      approve: false
+      donate: true
+      request: true
+      edit-rank: false
+      upgrade: false
+      edit-info: false
