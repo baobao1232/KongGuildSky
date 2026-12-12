@@ -1,7 +1,5 @@
 package king.kongguilds;
 
-import king.kongguilds.Base.BaseData;
-import king.kongguilds.Base.BaseHologramManager;
 import king.kongguilds.Command.GuildCommands;
 import king.kongguilds.Config.GuildConfig;
 import king.kongguilds.License.LicenseManager;
@@ -36,22 +34,21 @@ public class Main extends JavaPlugin {
 //        getLogger().info("✅ License OK. Đang bật plugin...");
 
 
+        migrateLegacy();
         createPluginFolder();
         loadPluginConfig();
         if (!loadMessages()) return;
 
-        BaseHologramManager.cleanupOrphanHolograms();
 
         guildManager = new GuildManager(this, messageManager);
 
         // ✅ ĐĂNG KÝ NGAY
-        registerCommands();
-        registerListeners();
+
 
         // async load dữ liệu thì để async
         guildManager.asyncLoadGuilds(() -> {
-            BaseHologramManager.loadAllBaseHolograms();
-            BaseHologramManager.loadAllChestHolograms();
+            registerCommands();
+            registerListeners();
             startTasks();
             getLogger().info("KongGuilds đã bật thành công!");
         });
@@ -68,8 +65,21 @@ public class Main extends JavaPlugin {
         getLogger().info("KongGuilds đã tắt.");
     }
 
+    private void migrateLegacy(){
+        java.nio.file.Path old=getDataFolder().toPath().resolveSibling("KongGuilds"),dst=getDataFolder().toPath();
+        if(!java.nio.file.Files.isDirectory(old)||java.nio.file.Files.exists(dst.resolve("Guilds")))return;
+        try(var files=java.nio.file.Files.walk(old)){
+            for(var source:files.toList()){
+                var relative=old.relativize(source);
+                if(relative.getNameCount()>0&&(relative.startsWith("Guilds")||relative.toString().equals("config.yml")||relative.toString().equals("messages.yml"))){
+                    var target=dst.resolve(relative);
+                    if(java.nio.file.Files.isDirectory(source))java.nio.file.Files.createDirectories(target);
+                    else if(!java.nio.file.Files.exists(target)){java.nio.file.Files.createDirectories(target.getParent());java.nio.file.Files.copy(source,target);}
+                }
+            }
+        }catch(java.io.IOException ex){throw new IllegalStateException("Không thể chuyển dữ liệu Guild cũ",ex);}
+    }
     private void createPluginFolder() {
-        BaseData.setBaseFile(this.getDataFolder());
         getDataFolder().mkdirs();
         saveDefaultConfig();
     }
@@ -101,7 +111,6 @@ public class Main extends JavaPlugin {
 
     private void startTasks() {
         TaskManager.startInviteCleanupTask(this, guildManager); // ✅ gọn gàng, đồng bộ
-        TaskManager.startBaseHologramUpdateTask(this);          // ✅ như cũ
     }
 
     public static Main getInstance() {
