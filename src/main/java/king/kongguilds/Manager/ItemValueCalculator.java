@@ -73,6 +73,7 @@ public class ItemValueCalculator {
         return value.setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
+    public static int points(ItemStack item){if(item==null)return 0;double v=calculateItemValue(item)*item.getAmount();return Double.isFinite(v)&&v>0?(int)Math.min(Integer.MAX_VALUE,Math.ceil(v)):0;}
     private static int get(PersistentDataContainer container, String key) {
         NamespacedKey namespacedKey = new NamespacedKey(NAMESPACE, key);
         return container.has(namespacedKey, PersistentDataType.INTEGER)
