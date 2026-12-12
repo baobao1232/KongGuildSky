@@ -183,12 +183,12 @@ public class GuildListener implements Listener {
         if(!(e.getInventory().getHolder() instanceof GUIHolder h)||h.getType()!=GUIType.REQUEST_ITEM)return;
         e.setCancelled(true);Player p=(Player)e.getWhoClicked();Guild g=guildManager.getPlayerGuild(p);
         if(g==null||!g.getName().equals(h.guildName()))return;
-        if(e.getRawSlot()==16){Bukkit.getScheduler().runTask(plugin,p::closeInventory);return;}
+        if(e.getRawSlot()==16){Bukkit.getScheduler().runTask(plugin,()->{p.closeInventory();});return;}
         if(e.getRawSlot()!=15)return;
         ItemStack item=guildManager.getItemFromStorageByKey(g,h.key(13));if(item==null){p.sendMessage("§cVật phẩm không còn trong kho.");return;}
         int cost=ItemValueCalculator.points(item);Member m=g.getMembers().get(p.getUniqueId());if(cost<=0||m.getScore()<cost){p.sendMessage("§cKhông đủ điểm.");return;}
         guildManager.requestItem(g.getName(),item,p.getUniqueId());p.sendMessage("§aĐã gửi yêu cầu. Điểm chỉ trừ khi duyệt.");
-        Bukkit.getScheduler().runTask(plugin,p::closeInventory);
+        Bukkit.getScheduler().runTask(plugin,()->{p.closeInventory();});
     }
     @EventHandler public void onClickApproveRequestGui(InventoryClickEvent e){
         if(!(e.getInventory().getHolder() instanceof GUIHolder h)||h.getType()!=GUIType.APPROVE_REQUEST)return;
