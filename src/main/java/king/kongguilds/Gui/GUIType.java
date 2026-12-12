@@ -5,5 +5,6 @@ public enum GUIType {
     DONATE,
     STORAGE,
     REQUEST_ITEM,
-    APPROVE_REQUEST
+    APPROVE_REQUEST,
+    MEMBER_EDIT
 }
