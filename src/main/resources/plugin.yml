@@ -1,13 +1,14 @@
-name: KongGuildSky
-version: 0.2.0
+name: KongGuildsSky
+version: 1.0
 author: King
 main: king.kongguilds.Main
-api-version: '1.21'
-softdepend: [PlaceholderAPI]
+api-version: 1.20
+depend:
+  - MythicMobs
+  - Vault
+  - ExcellentEconomy
 commands:
   guilds:
-    description: Quản lý bang hội SkyBlock
-    aliases: [g, guild]
-permissions:
-  guild.admin:
-    default: op
+    description: Quản lý guilds
+    usage: /<command>
+    aliases: [g]

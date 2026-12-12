@@ -1,10 +1,150 @@
+# =========================================================
+# KongGuilds - Messages
+# =========================================================
+
 message:
+
+  # =========================================================
+  # HELP
+  # =========================================================
+
+  help:
+
+    member:
+      - "&6&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+      - "&e&lGuild Commands"
+      - "&7/g create <tên> &f- Tạo guild mới"
+      - "&7/g info &f- Xem thông tin guild"
+      - "&7/g skill &f- Mở Guild Skill"
+      - "&7/g auction &f- Mở Guild Auction"
+      - "&7/g invite <player> &f- Mời người chơi vào guild"
+      - "&7/g accept &f- Chấp nhận lời mời"
+      - "&7/g reject &f- Từ chối lời mời"
+      - "&7/g kick <player> &f- Kick thành viên"
+      - "&7/g leave &f- Rời guild"
+      - "&7/g disband &f- Giải tán guild"
+      - "&7/g donate &f- Donate item vào guild"
+      - "&7/g storage &f- Mở kho guild"
+      - "&7/g chat [nội dung] &f- Chat guild"
+      - "&6&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    admin:
+      - "&6&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+      - "&c&lGuild Admin Commands"
+      - "&7/g admin list &f- Danh sách Guild"
+      - "&7/g admin save <guild> &f- Lưu Guild"
+      - "&7/g admin add <player> <guild> &f- Thêm thành viên"
+      - "&7/g admin kick <guild> <player> &f- Kick thành viên"
+      - "&7/g admin disband <guild> &f- Giải tán Guild"
+      - "&7/g admin addexp <guild> <amount> &f- Thêm EXP"
+      - "&7/g admin addlevel <guild> <amount> &f- Thêm Level"
+      - "&7/g admin addpoints <guild> <player> <amount> &f- Thêm điểm cá nhân"
+      - "&7/g admin addcontribution <guild> <amount> &f- Thêm điểm cống hiến"
+      - "&7/g admin removecontribution <guild> <amount> &f- Trừ điểm cống hiến"
+      - "&7/g admin reload &f- Reload"
+      - "&6&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+
+  # =========================================================
+  # MEMBER
+  # =========================================================
+
   member:
-    only_players: '&cLệnh này chỉ dành cho người chơi.'
-    usage: '&e/g create | info | invite | accept | leave | donate | storage | chat'
-    not_in_guild: '&cBạn chưa có Guild.'
-    player_not_found: '&cKhông tìm thấy người chơi.'
-    storage_opened: '&aĐã mở kho Guild.'
-    reject_success: '&aĐã từ chối lời mời.'
+
+    only_players: "&cLệnh này chỉ có thể sử dụng bởi người chơi."
+    not_in_guild: "&cBạn chưa tham gia guild nào."
+    player_not_found: "&cKhông tìm thấy người chơi."
+
+    storage_opened: "&aĐã mở kho guild."
+    accept_success: "&aĐã xử lý lời mời guild."
+    reject_success: "&eĐã từ chối lời mời guild."
+
+    create_usage: "&cSử dụng: /g create <tên>"
+    guild_already_exists: "&cTên guild đã tồn tại."
+    already_in_guild: "&cBạn đã có guild."
+    invalid_guild_name: "&cTên guild phải từ 3-16 ký tự."
+
+    invite_usage: "&cSử dụng: /g invite <player>"
+    member_data_not_found: "&cKhông tìm thấy thông tin thành viên."
+    no_invite_permission: "&cBạn không có quyền mời thành viên."
+    target_already_in_guild: "&cNgười chơi này đã có guild."
+    invite_success: "&aĐã mời &e{player} &avào guild."
+    invite_received: "&eBạn được mời vào guild &a{guild}&e."
+    invite_accept_hint: "&eDùng &a/g accept &ehoặc &c/g reject"
+
+    kick_usage: "&cSử dụng: /g kick <player>"
+    no_kick_permission: "&cBạn không có quyền kick."
+    member_not_found: "&cKhông tìm thấy thành viên &e{player}&c."
+    cannot_kick_leader: "&cKhông thể kick Leader."
+    cannot_kick_self: "&cBạn không thể tự kick mình."
+
+
+    guild_level: "&7Guild Level: &e{level}"
+    guild_members: "&7Members: &f{members}&7/&f{max_members}"
+
+
+
+  # =========================================================
+  # ADMIN
+  # =========================================================
+
   admin:
-    no_permission: '&cBạn không có quyền.'
+
+    no_permission: "&cBạn không có quyền sử dụng lệnh admin."
+
+    reload_guild_success: "&aReload guild data thành công!"
+    reload_messages_success: "&aReload messages thành công."
+    reload_skills_success: "&aReload skill tree thành công."
+    reload_failed: "&cReload thất bại."
+
+    guild_list_header: "&6&l=== GUILD LIST ==="
+    no_guilds: "&eHiện không có guild nào."
+    guild_list_entry: "&e{guild} &7| Lv.&f{level} &7| Members: &f{members}&7/&f{max_members}"
+
+    save_usage: "&cSử dụng: /g admin save <guild>"
+    guild_not_found: "&cKhông tìm thấy guild &e{guild}&c."
+    guild_saved: "&aĐã save guild &e{guild}&a."
+
+    add_usage: "&cSử dụng: /g admin add <player> <guild>"
+    player_must_be_online: "&cPlayer phải đang online."
+    player_already_in_guild: "&cPlayer này đã thuộc guild."
+    guild_full: "&cGuild đã đạt giới hạn thành viên."
+    member_added: "&aĐã thêm &e{player} &avào guild &e{guild}"
+    member_added_target: "&aBạn đã được admin thêm vào guild &e{guild}"
+
+    admin_kick_usage: "&cSử dụng: /g admin kick <guild> <player>"
+    admin_member_not_found: "&cKhông tìm thấy member &e{player} &ctrong guild."
+    admin_kick_failed: "&cKick member thất bại."
+    admin_kick_success: "&aĐã kick &e{player} &akhỏi guild &e{guild}"
+    admin_kick_target: "&cBạn đã bị admin kick khỏi guild &e{guild}"
+
+    disband_usage: "&cSử dụng: /g admin disband <guild>"
+    disband_success: "&aĐã xoá guild &e{guild} &athành công."
+
+    addexp_usage: "&cSử dụng: /g admin addexp <guild> <amount>"
+    addexp_success: "&aĐã cộng &e{amount} EXP &acho guild &e{guild}"
+
+    addlevel_usage: "&cSử dụng: /g admin addlevel <guild> <amount>"
+    addlevel_success: "&aĐã cộng &e{amount} level &acho guild &e{guild}"
+
+    addpoints_usage: "&cSử dụng: /g admin addpoints <guild> <player> <amount>"
+    addpoints_success_add: "&aĐã cộng &e{amount} &ađiểm cho &e{player}"
+    addpoints_success_remove: "&aĐã trừ &e{amount} &ađiểm cho &e{player}"
+
+    addcontribution_usage: "&cSử dụng: /g admin addcontribution <guild> <amount>"
+    addcontribution_success: "&aĐã thêm &e{amount} &ađiểm cống hiến cho Guild &f{guild}&a."
+
+    removecontribution_usage: "&cSử dụng: /g admin removecontribution <guild> <amount>"
+    removecontribution_success: "&aĐã trừ &e{amount} &ađiểm cống hiến của Guild &f{guild}&a."
+    removecontribution_not_enough: "&cGuild chỉ còn &e{available} &cđiểm cống hiến có thể sử dụng."
+
+
+  # =========================================================
+  # SYSTEM
+  # =========================================================
+
+  system:
+
+    create_usage: "&cSử dụng: /g create <tên>"
+    unknown_command: "&cLệnh không hợp lệ."
+    invalid_number: "&c{type} phải là số nguyên."

@@ -29,11 +29,28 @@ public class Guild {
     private transient Inventory sharedStorageInventory;
 
     private int level = 1;
+
+    // EXP hiện tại của level
     private int exp = 0;
 
+    // Tổng điểm cống hiến tích lũy của Guild
+    // Không reset khi Guild lên level
+    private long totalContribution = 0;
+
+    // Contribution đã tiêu cho Guild Skill Tree
+    private long spentContribution = 0;
+
+    // Guild Skill Tree: skillId -> level
+    private Map<String, Integer> skillLevels = new HashMap<>();
+
+    private String baseID = null;
     private double money = 0.0;
     private transient JavaPlugin plugin;
     private String createDate; // yyyy-MM-dd
+
+    private String colorCode = "a";   // ký tự màu: a, c, 6...
+    private String iconId = null;
+    private String iconGlyph = "";
 
     public Guild(String name, UUID leader, JavaPlugin plugin) {
         this.name = name;
@@ -47,7 +64,7 @@ public class Guild {
         addMember(leader, playerName, Guild.RankType.LEADER, "Leader", 0);
 
         // Tạo inventory kho chung 27 slot
-        sharedStorageInventory = Bukkit.createInventory(null, 36, "Kho chung guild: " + name);
+        sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
 
         // Load kho chung từ base64 nếu có
         loadSharedStorage();
@@ -59,7 +76,7 @@ public class Guild {
 
         // Tạo inventory nếu null (khi load lại từ file)
         if (sharedStorageInventory == null) {
-            sharedStorageInventory = Bukkit.createInventory(null, 36, "Kho chung guild: " + name);
+            sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
         }
 
         loadSharedStorage();
@@ -69,10 +86,6 @@ public class Guild {
         return name;
     }
 
-    public void transferLeader(UUID target){
-        if(target==null||target.equals(leader)||!members.containsKey(target))throw new IllegalArgumentException("Invalid leader");
-        members.get(leader).setRank(RankType.COLEADER.name());members.get(target).setRank(RankType.LEADER.name());leader=target;
-    }
     public UUID getLeader() {
         return leader;
     }
@@ -85,8 +98,18 @@ public class Guild {
         return level;
     }
 
+    public int getMaxMembers() {
+        return GuildConfig.getMaxMembers(level);
+    }
+
     public int getExpToNextLevel() {
-        int nextExp = GuildConfig.getExpForLevel(level + 1);
+
+        if (level >= GuildConfig.getMaxLevel())
+            return 0;
+
+        int nextExp =
+                GuildConfig.getExpForLevel(level + 1);
+
         return Math.max(0, nextExp - exp);
     }
 
@@ -112,22 +135,124 @@ public class Guild {
         return exp;
     }
 
-    public void addExp(int amount) {
+    public long getTotalContribution() {
+        return totalContribution;
+    }
+
+    public int getSkillLevel(String skillId) {
+        if (skillId == null) return 0;
+        if (skillLevels == null) skillLevels = new HashMap<>();
+        return skillLevels.getOrDefault(skillId, 0);
+    }
+
+    public Map<String, Integer> getSkillLevels() {
+        if (skillLevels == null) skillLevels = new HashMap<>();
+        return skillLevels;
+    }
+
+    public void setSkillLevel(String skillId, int level) {
+        if (skillId == null || skillId.isBlank()) return;
+        if (skillLevels == null) skillLevels = new HashMap<>();
+        if (level <= 0) {
+            skillLevels.remove(skillId);
+        } else {
+            skillLevels.put(skillId, level);
+        }
+    }
+
+    public long getAvailableContribution() {
+        return Math.max(0L, totalContribution - spentContribution);
+    }
+
+    public long getSpentContribution() {
+        return spentContribution;
+    }
+
+    public void addContribution(long amount) {
         if (amount <= 0) return;
-        this.exp=(int)Math.min(Integer.MAX_VALUE,(long)this.exp+amount);
-        while (exp >= getNextLevelExp()) {
-            if (level >= GuildConfig.getMaxLevel()) {
-                exp = getNextLevelExp(); // cap lại EXP
-                break;
-            }
+
+        totalContribution += amount;
+    }
+
+    public boolean removeContribution(long amount) {
+        if (amount <= 0) return false;
+
+        long available = getAvailableContribution();
+
+        if (available < amount) {
+            return false;
+        }
+
+        totalContribution -= amount;
+        return true;
+    }
+
+    public boolean spendContribution(long amount) {
+        if (amount <= 0 || getAvailableContribution() < amount) return false;
+        spentContribution += amount;
+        return true;
+    }
+
+    public String getColorCode() {
+        return (colorCode == null || colorCode.isEmpty()) ? "a" : colorCode;
+    }
+    public void setColorCode(String colorCode) { this.colorCode = colorCode; }
+
+    public String getIconId() { return iconId; }
+    public String getIconGlyph() { return iconGlyph == null ? "" : iconGlyph; }
+
+    public void setIcon(String id, String glyph) {
+        this.iconId = id;
+        this.iconGlyph = glyph == null ? "" : glyph;
+    }
+
+    /** "<glyph> <màu><tên>" dùng cho GUI/chat */
+    public String getDisplayName() {
+        String icon = getIconGlyph();
+        return (icon.isEmpty() ? "" : icon + " ") + "§" + getColorCode() + name;
+    }
+
+    public void addExp(int amount) {
+
+        if (amount <= 0)
+            return;
+
+        // Tổng điểm cống hiến luôn tăng
+        totalContribution += amount;
+
+        // Đã max level thì không cần tăng EXP level nữa
+        if (level >= GuildConfig.getMaxLevel())
+            return;
+
+        exp += amount;
+
+        while (
+                level < GuildConfig.getMaxLevel()
+                        && exp >= getNextLevelExp()
+        ) {
+
+            // EXP cần để lên level hiện tại
+            int requiredExp = getNextLevelExp();
+
+            // Giữ lại EXP dư
+            exp -= requiredExp;
+
+            // Tăng level
             level++;
-            plugin.getLogger().info("Guild " + name + " leveled up to " + level + "!");
+
+            plugin.getLogger().info(
+                    "Guild "
+                            + name
+                            + " leveled up to "
+                            + level
+                            + "!"
+            );
         }
     }
 
     public void addLevel(int amount) {
         if (amount <= 0) return;
-        this.level=(int)Math.min(Integer.MAX_VALUE,(long)this.level+amount);
+        this.level += amount;
         int maxLevel = GuildConfig.getMaxLevel();
         if (this.level > maxLevel) this.level = maxLevel;
         plugin.getLogger().info("Guild " + name + " được tăng level lên " + level);
@@ -151,7 +276,13 @@ public class Guild {
         members.put(memberId, new Member(memberId, name, joinDate, rank.name(), points));
     }
 
+    public String getBaseID() {
+        return baseID;
+    }
 
+    public void setBaseID(String baseID) {
+        this.baseID = baseID;
+    }
 
     public void kickMember(UUID memberId) {
         members.remove(memberId);
@@ -248,12 +379,6 @@ public class Guild {
             return displayName;
         }
 
-        public static RankType parse(String value){
-            if(value==null)return MEMBER;
-            String v=value.toUpperCase(Locale.ROOT).replace("-","").replace("_","").replace(" ","");
-            if(v.matches("RANK[1-5]"))return fromLevel(Integer.parseInt(v.substring(4)));
-            try{return valueOf(v);}catch(IllegalArgumentException ex){return MEMBER;}
-        }
         public static RankType fromLevel(int level) {
             for (RankType r : values()) {
                 if (r.level == level) return r;

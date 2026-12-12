@@ -1,0 +1,431 @@
+skills:
+
+  # ==========================================================
+  # WAR
+  # ==========================================================
+
+  war_attack:
+    name: "&c⚔ Sức Mạnh Chiến Đấu"
+    branch: "WAR"
+
+    position:
+      x: 0
+      y: 0
+
+    cost:
+      base: 500
+      increase: 500
+
+    effect:
+      stat: "attack-damage"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 1
+
+
+  war_pve:
+    name: "&c⚔ Sát Thương PvE"
+    branch: "WAR"
+
+    position:
+      x: -2
+      y: -1
+
+    cost:
+      base: 750
+      increase: 750
+
+    effect:
+      stat: "pve-damage"
+      type: "PERCENT"
+      value: 1.0
+
+    max-level: 10
+    required-guild-level: 2
+    prerequisite: "war_attack"
+
+
+  war_crit:
+    name: "&c⚔ Chí Mạng"
+    branch: "WAR"
+
+    position:
+      x: 0
+      y: -2
+
+    cost:
+      base: 1000
+      increase: 1000
+
+    effect:
+      stat: "critical-strike-chance"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 3
+    prerequisite: "war_pve"
+
+
+  war_crit_power:
+    name: "&c⚔ Uy Lực Chí Mạng"
+    branch: "WAR"
+
+    position:
+      x: 2
+      y: -3
+
+    cost:
+      base: 1500
+      increase: 1500
+
+    effect:
+      stat: "critical-strike-power"
+      type: "PERCENT"
+      value: 2.0
+
+    max-level: 10
+    required-guild-level: 4
+    prerequisite: "war_crit"
+
+
+  # ==========================================================
+  # FORTRESS
+  # ==========================================================
+
+  fort_health:
+    name: "&a🛡 Sinh Lực"
+    branch: "FORTRESS"
+
+    position:
+      x: 2
+      y: 0
+
+    cost:
+      base: 500
+      increase: 500
+
+    effect:
+      stat: "max-health"
+      type: "FLAT"
+      value: 5.0
+
+    max-level: 10
+    required-guild-level: 1
+
+
+  fort_defense:
+    name: "&a🛡 Phòng Thủ"
+    branch: "FORTRESS"
+
+    position:
+      x: 4
+      y: -1
+
+    cost:
+      base: 750
+      increase: 750
+
+    effect:
+      stat: "defense"
+      type: "FLAT"
+      value: 1.0
+
+    max-level: 10
+    required-guild-level: 2
+    prerequisite: "fort_health"
+
+
+  fort_reduction:
+    name: "&a🛡 Giảm Sát Thương"
+    branch: "FORTRESS"
+
+    position:
+      x: 3
+      y: 1
+
+    cost:
+      base: 1000
+      increase: 1000
+
+    effect:
+      stat: "pve-damage-reduction"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 3
+    prerequisite: "fort_defense"
+
+
+  fort_knockback:
+    name: "&a🛡 Kháng Đẩy Lùi"
+    branch: "FORTRESS"
+
+    position:
+      x: 5
+      y: 2
+
+    cost:
+      base: 1500
+      increase: 1500
+
+    effect:
+      stat: "knockback-resistance"
+      type: "PERCENT"
+      value: 2.0
+
+    max-level: 5
+    required-guild-level: 4
+    prerequisite: "fort_reduction"
+
+
+  # ==========================================================
+  # ARCANE
+  # ==========================================================
+
+  arc_mana:
+    name: "&b✦ Năng Lượng"
+    branch: "ARCANE"
+
+    position:
+      x: -2
+      y: 0
+
+    cost:
+      base: 500
+      increase: 500
+
+    effect:
+      stat: "max-mana"
+      type: "FLAT"
+      value: 5.0
+
+    max-level: 10
+    required-guild-level: 1
+
+
+  arc_mana_regen:
+    name: "&b✦ Hồi Năng Lượng"
+    branch: "ARCANE"
+
+    position:
+      x: -4
+      y: 1
+
+    cost:
+      base: 750
+      increase: 750
+
+    effect:
+      stat: "mana-regeneration"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 2
+    prerequisite: "arc_mana"
+
+
+  arc_stamina:
+    name: "&b✦ Thể Lực"
+    branch: "ARCANE"
+
+    position:
+      x: -3
+      y: 2
+
+    cost:
+      base: 1000
+      increase: 1000
+
+    effect:
+      stat: "max-stamina"
+      type: "FLAT"
+      value: 5.0
+
+    max-level: 10
+    required-guild-level: 3
+    prerequisite: "arc_mana_regen"
+
+
+  arc_cooldown:
+    name: "&b✦ Giảm Hồi Chiêu"
+    branch: "ARCANE"
+
+    position:
+      x: -5
+      y: 3
+
+    cost:
+      base: 1500
+      increase: 1500
+
+    effect:
+      stat: "cooldown-reduction"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 4
+    prerequisite: "arc_stamina"
+
+
+  # ==========================================================
+  # DEVELOPMENT
+  # ==========================================================
+
+  dev_exp:
+    name: "&e★ Kinh Nghiệm"
+    branch: "DEVELOPMENT"
+
+    position:
+      x: 0
+      y: 2
+
+    cost:
+      base: 500
+      increase: 500
+
+    effect:
+      stat: "additional-experience"
+      type: "PERCENT"
+      value: 1.0
+
+    max-level: 10
+    required-guild-level: 1
+
+
+  dev_speed:
+    name: "&e★ Tốc Độ Di Chuyển"
+    branch: "DEVELOPMENT"
+
+    position:
+      x: 2
+      y: 3
+
+    cost:
+      base: 750
+      increase: 750
+
+    effect:
+      stat: "movement-speed"
+      type: "PERCENT"
+      value: 0.5
+
+    max-level: 10
+    required-guild-level: 2
+    prerequisite: "dev_exp"
+
+
+  dev_range:
+    name: "&e★ Tầm Đánh"
+    branch: "DEVELOPMENT"
+
+    position:
+      x: 1
+      y: 4
+
+    cost:
+      base: 1000
+      increase: 1000
+
+    effect:
+      stat: "range"
+      type: "FLAT"
+      value: 0.1
+
+    max-level: 10
+    required-guild-level: 3
+    prerequisite: "dev_speed"
+
+
+  dev_attack_speed:
+    name: "&e★ Tốc Độ Đánh"
+    branch: "DEVELOPMENT"
+
+    position:
+      x: 3
+      y: 5
+
+    cost:
+      base: 1500
+      increase: 1500
+
+    effect:
+      stat: "attack-speed"
+      type: "PERCENT"
+      value: 0.25
+
+    max-level: 10
+    required-guild-level: 4
+    prerequisite: "dev_range"
+
+
+# ==========================================================
+# SKILL TREE CONNECTIONS
+# ==========================================================
+
+connections:
+
+  # WAR
+  - from: "war_attack"
+    to: "war_pve"
+
+  - from: "war_pve"
+    to: "war_crit"
+
+  - from: "war_crit"
+    to: "war_crit_power"
+
+
+  # FORTRESS
+  - from: "fort_health"
+    to: "fort_defense"
+
+  - from: "fort_defense"
+    to: "fort_reduction"
+
+  - from: "fort_reduction"
+    to: "fort_knockback"
+
+
+  # ARCANE
+  - from: "arc_mana"
+    to: "arc_mana_regen"
+
+  - from: "arc_mana_regen"
+    to: "arc_stamina"
+
+  - from: "arc_stamina"
+    to: "arc_cooldown"
+
+
+  # DEVELOPMENT
+  - from: "dev_exp"
+    to: "dev_speed"
+
+  - from: "dev_speed"
+    to: "dev_range"
+
+  - from: "dev_range"
+    to: "dev_attack_speed"
+
+
+# ==========================================================
+# SKILL TREE LANES
+# ==========================================================
+
+lane:
+
+  horizontal:
+    material: "PAPER"
+    model-1: 10001
+    model-2: 10003
+
+  vertical:
+    material: "PAPER"
+    model-1: 10002
+    model-2: 10004

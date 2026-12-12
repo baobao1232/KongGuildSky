@@ -2,13 +2,19 @@ package king.kongguilds.Manager;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import king.kongguilds.Gui.GUIHolder;
+import king.kongguilds.Gui.GUIType;
+import king.kongguilds.Gui.GuildGUI;
+import king.kongguilds.Main;
 import king.kongguilds.Model.Guild;
 import king.kongguilds.Model.Member;
 import king.kongguilds.Model.TimedInvite;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.*;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -20,16 +26,18 @@ import java.util.*;
 public class GuildManager {
     private static GuildManager instance;
     private final JavaPlugin plugin;
-    private final GuildPermissions permissions;
-    public GuildPermissions permissions(){return permissions;}
     private static final Map<String, Guild> guilds = new HashMap<>();
     private final File guildFolder;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final Map<UUID, TimedInvite> pendingInvites = new HashMap<>();
     private final Map<String, UUID> guildStorageLock = new HashMap<>();
     private final MessageManager messageManager;
-    private final Set<UUID> guildChatMode = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<UUID> guildChatMode = new HashSet<>();
     private final Map<String, Map<String, List<UUID>>> itemRequests = new HashMap<>();
+    private static final Map<UUID, TextDisplay> displays = new HashMap<>();
+    private static final double HEIGHT_STAND = 2.5;
+    private static final double HEIGHT_SNEAK = 2.2;
+
     public static final int[] DONATE_SLOTS = {
             0,1,2,3,4,5,6,
             9,10,11,12,13,14,15,
@@ -40,7 +48,6 @@ public class GuildManager {
 
     public GuildManager(JavaPlugin plugin, MessageManager messageManager) {
         this.plugin = plugin;
-        this.permissions=new GuildPermissions(plugin);
         instance = this; // Gán instance
         this.messageManager = messageManager;
         this.guildFolder = new File(plugin.getDataFolder(), "Guilds");
@@ -68,24 +75,32 @@ public class GuildManager {
     }
 
     public CreateResult createGuild(Player leader, String rawName) {
+        return createGuild(leader, rawName, "a", null, "");
+    }
+
+    public CreateResult createGuild(Player leader, String rawName,
+                                    String colorCode, String iconId, String iconGlyph) {
         if (getPlayerGuild(leader) != null) {
             return CreateResult.ALREADY_IN_GUILD;
         }
 
         String name = rawName.trim();
 
-        if (!name.matches("[A-Za-z0-9_-]{3,16}")) {
+        if (name.length() < 3 || name.length() > 16 || name.contains("/") || name.contains("\\") || name.contains(":" ) || name.chars().anyMatch(Character::isISOControl)) {
             return CreateResult.INVALID_NAME;
         }
 
-        if (guilds.keySet().stream().anyMatch(k->k.equalsIgnoreCase(name))) {
+        if (guilds.keySet().stream().anyMatch(k -> k.equalsIgnoreCase(name))) {
             return CreateResult.NAME_EXISTS;
         }
 
         Guild guild = new Guild(name, leader.getUniqueId(), plugin);
+        guild.setColorCode(colorCode);
+        guild.setIcon(iconId, iconGlyph);
         guilds.put(name, guild);
 
         saveGuildSync(name);
+        update(leader); // hiện tag trên đầu ngay
 
         leader.sendMessage("§aTạo guild §e" + name + " §athành công!");
         return CreateResult.SUCCESS;
@@ -106,8 +121,10 @@ public class GuildManager {
         Member member = guild.getMembers().get(uuid);
         if (member == null) return false;
 
-        guild.kickMember(uuid);cleanupMember(guild,uuid);
-        saveGuildSync(guild.getName());audit(guild,uuid,"LEAVE",uuid,player.getName());
+        GuildSkillManager.remove(player);
+        remove(player);
+        guild.kickMember(uuid);
+        saveGuildSync(guild.getName());
 
         player.sendMessage("§aBạn đã rời guild §e" + guild.getName());
         return true;
@@ -122,18 +139,30 @@ public class GuildManager {
             return false;
         }
 
-        broadcastToGuild(plugin, guild,
-                "§cGuild đã bị disband bởi §e" + leader.getName());
+        // REMOVE GUILD SKILLS CỦA TẤT CẢ MEMBER ONLINE
+        for (UUID memberId : guild.getMembers().keySet()) {
+            Player member = Bukkit.getPlayer(memberId);
+
+            if (member != null && member.isOnline()) {
+                GuildSkillManager.remove(member);
+                remove(member);
+            }
+        }
+
+        broadcastToGuild(
+                plugin,
+                guild,
+                "§cGuild đã bị disband bởi §e" + leader.getName()
+        );
 
         removeGuild(guild.getName());
+
         return true;
     }
-
 
     public void removeGuild(String name) {
         // 1. Xóa khỏi danh sách bộ nhớ
         Guild guild = guilds.remove(name);
-        if(guild!=null){for(UUID id:guild.getMembers().keySet())cleanupMember(guild,id);pendingInvites.entrySet().removeIf(e->e.getValue().getGuildName().equalsIgnoreCase(name));itemRequests.remove(name);}
 
         File guildFile = new File(guildFolder, name + ".json");
         if (guildFile.exists()) {
@@ -146,7 +175,7 @@ public class GuildManager {
 
     public Guild getGuild(String name) {
         synchronized (guilds) {
-            return name==null?null:guilds.values().stream().filter(g->g.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
+            return guilds.get(name);
         }
     }
 
@@ -178,8 +207,6 @@ public class GuildManager {
                     try (FileReader reader = new FileReader(file)) {
                         Guild guild = gson.fromJson(reader, Guild.class);
                         guild.setPlugin(plugin);
-                        if(guild.getLeader()==null||!guild.hasMember(guild.getLeader()))throw new IllegalStateException("Guild thiếu Leader hợp lệ");
-                        for(var entry:guild.getMembers().entrySet()){entry.getValue().setRank(permissions.rank(guild,entry.getKey()).name());}
                         synchronized (guilds) {
                             guilds.put(guild.getName(), guild); // ✅ normalize key
                         }
@@ -215,8 +242,7 @@ public class GuildManager {
 //                        try (FileReader reader = new FileReader(file)) {
 //                            Guild guild = gson.fromJson(reader, Guild.class);
 //                            guild.setPlugin(plugin);
-//                            guild.loadSharedStorage();
-//                            synchronized (guilds) {
+//    //                            synchronized (guilds) {
 //                                guilds.put(guild.getName(), guild);
 //                            }
 //                            Bukkit.getLogger().info("[AsyncLoad] Loaded guild: " + guild.getName());
@@ -255,11 +281,16 @@ public class GuildManager {
         if (guild != null) {
             guild.saveSharedStorage();
 
+            java.nio.file.Path tmp = null;
             try {
-                java.nio.file.Path dst=new File(guildFolder,name+".json").toPath();
-                java.nio.file.Path tmp=java.nio.file.Files.createTempFile(guildFolder.toPath(),"guild-",".tmp");
-                java.nio.file.Files.writeString(tmp,gson.toJson(guild),java.nio.charset.StandardCharsets.UTF_8);
-                try{java.nio.file.Files.move(tmp,dst,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}catch(java.nio.file.AtomicMoveNotSupportedException ex){java.nio.file.Files.move(tmp,dst,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+                java.nio.file.Path dst = new File(guildFolder, name + ".json").toPath();
+                tmp = java.nio.file.Files.createTempFile(guildFolder.toPath(), "guild-", ".tmp");
+                java.nio.file.Files.writeString(tmp, gson.toJson(guild), java.nio.charset.StandardCharsets.UTF_8);
+                try {
+                    java.nio.file.Files.move(tmp, dst, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                    java.nio.file.Files.move(tmp, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -268,30 +299,48 @@ public class GuildManager {
 
     public void addMember(String guildName, String playerName, UUID memberId, String rankName, String memberType, int points) {
         Guild guild = getGuild(guildName);
-        if (guild != null && guild.getMembers().size()<permissions.limit(guild) && guilds.values().stream().noneMatch(g->g.hasMember(memberId))) {
+        if (guild != null && guild.getMembers().size() < guild.getMaxMembers()
+                && guilds.values().stream().noneMatch(g -> g.hasMember(memberId))) {
             Guild.RankType rank;
             try {
                 // Chuyển rankName string thành RankType enum (chuyển "-" thành "_" và uppercase)
-                rank = Guild.RankType.parse(rankName);
+                rank = Guild.RankType.valueOf(rankName.toUpperCase().replace("-", "_"));
             } catch (IllegalArgumentException e) {
                 // Nếu rank không hợp lệ thì dùng MEMBER mặc định
                 rank = Guild.RankType.MEMBER;
             }
-            guild.addMember(memberId, playerName, rank==Guild.RankType.LEADER?Guild.RankType.COLEADER:rank, memberType, points);
-            saveGuildSync(guildName);
+            guild.addMember(memberId, playerName, rank, memberType, points);
+
+            Player target = Bukkit.getPlayer(memberId);
+
+            if (target != null && target.isOnline()) {
+                GuildSkillManager.apply(target, guild);
+                update(target);
+            }
+            saveGuildSync(guild.getName());
         }
     }
 
     public boolean kickMemberAsAdmin(String guildName, UUID targetId) {
         Guild guild = getGuild(guildName);
-        if (guild == null || !guild.hasMember(targetId)) return false;
+        if (guild == null || !guild.hasMember(targetId) || targetId.equals(guild.getLeader())) return false;
 
-        if(guild.getLeader().equals(targetId))return false;
-        guild.kickMember(targetId);cleanupMember(guild,targetId);saveGuildSync(guild.getName());audit(guild,null,"ADMIN_KICK",targetId,"");
+        // Nếu đang online → tháo Guild Skill
+        Player target = Bukkit.getPlayer(targetId);
+
+        if (target != null && target.isOnline()) {
+            GuildSkillManager.remove(target);
+            remove(target);
+        }
+
+        // Sau đó mới kick khỏi Guild
+        guild.kickMember(targetId);
+
+        // Lưu Guild
+        saveGuildSync(guild.getName());
+
         return true;
     }
-
-
 
     public void kickMember(Player kicker, String guildName, UUID targetId) {
         Guild guild = getGuild(guildName);
@@ -316,12 +365,12 @@ public class GuildManager {
         String targetRankString = targetInfo.getRank();
 
         // Nếu muốn so sánh với enum RankType, cần chuyển String sang enum
-        Guild.RankType kickerRank = Guild.RankType.parse(kickerRankString);
-        Guild.RankType targetRank = Guild.RankType.parse(targetRankString);
+        Guild.RankType kickerRank = Guild.RankType.valueOf(kickerRankString);
+        Guild.RankType targetRank = Guild.RankType.valueOf(targetRankString);
 
 
-        if (!permissions.allows(guild,kickerId,GuildPermissions.Action.KICK)||!permissions.outranks(guild,kickerId,targetId)) {
-            kicker.sendMessage("§cBạn không có quyền kick thành viên này.");
+        if (kickerRank != Guild.RankType.LEADER && kickerRank != Guild.RankType.OFFICER) {
+            kicker.sendMessage("§cChỉ Leader hoặc Officer mới có quyền kick!");
             return;
         }
 
@@ -329,7 +378,15 @@ public class GuildManager {
             kicker.sendMessage("§cKhông thể kick Leader!");
             return;
         }
-        guild.kickMember(targetId);cleanupMember(guild,targetId);saveGuildSync(guild.getName());audit(guild,kickerId,"KICK",targetId,targetInfo.getName());
+        Player target = Bukkit.getPlayer(targetId);
+
+        if (target != null && target.isOnline()) {
+            GuildSkillManager.remove(target);
+            remove(target);
+        }
+
+        guild.kickMember(targetId);
+        saveGuildSync(guild.getName());
         kicker.sendMessage("§aĐã kick thành viên " + targetInfo.getName());
     }
 
@@ -342,8 +399,11 @@ public class GuildManager {
     public void acceptInvite(Player player) {
         UUID playerId = player.getUniqueId();
         TimedInvite invite = pendingInvites.get(playerId);
-        if(getPlayerGuild(player)!=null){pendingInvites.remove(playerId);player.sendMessage("§cBạn đã thuộc một guild.");return;}
-        if(invite!=null&&getGuild(invite.getGuildName())==null){pendingInvites.remove(playerId);player.sendMessage("§cGuild không còn tồn tại.");return;}
+        if (getPlayerGuild(player) != null) {
+            pendingInvites.remove(playerId);
+            player.sendMessage("§cBạn đã thuộc một Guild.");
+            return;
+        }
 
         if (invite != null) {
             if (invite.isExpired()) {
@@ -352,9 +412,14 @@ public class GuildManager {
                 return;
             }
 
-            Guild invited=getGuild(invite.getGuildName());if(invited.getMembers().size()>=permissions.limit(invited)){player.sendMessage("§cGuild đã đủ thành viên.");return;}
-            addMember(invite.getGuildName(), player.getName(), playerId, "Rank 1", "Member", 0);
-            if(!invited.hasMember(playerId))return;audit(invited,playerId,"JOIN",playerId,player.getName());
+            Guild invited = getGuild(invite.getGuildName());
+            if (invited == null || invited.getMembers().size() >= invited.getMaxMembers()) {
+                pendingInvites.remove(playerId);
+                player.sendMessage("§cGuild không còn tồn tại hoặc đã đầy.");
+                return;
+            }
+            addMember(invite.getGuildName(), player.getName(), playerId, "MEMBER", "Member", 0);
+            if (!invited.hasMember(playerId)) return;
             pendingInvites.remove(playerId);
             player.sendMessage("§aBạn đã gia nhập bang hội " + invite.getGuildName());
         } else {
@@ -382,7 +447,7 @@ public class GuildManager {
 
     public Guild getGuildByName(String name) {
         if (name == null) return null;
-        return getGuild(name);
+        return guilds.get(name.toLowerCase());
     }
 
     public boolean hasGuildGUI(Player player) {
@@ -406,54 +471,91 @@ public class GuildManager {
 
         Member info = guild.getMembers().get(player.getUniqueId());
         // Ở đây, rank là String lưu trong field 'rank', nếu bạn dùng "Co-Leader" làm rank
-        return info != null && Guild.RankType.parse(info.getRank())==Guild.RankType.COLEADER;
+        return info != null && info.getRank().equalsIgnoreCase("Co-Leader");
     }
 
-    public void updateMemberPoints(String guildName, UUID memberId, int points) {
+    public void updateMemberPoints(
+            String guildName,
+            UUID memberId,
+            int points
+    ) {
+
         Guild guild = getGuild(guildName);
-        Bukkit.getLogger().info("[GuildDebug] guildName truyền vào = " + guildName);
-        Bukkit.getLogger().info("[GuildDebug] guild keys hiện có = " + guilds.keySet());
 
         if (guild == null) {
-            Bukkit.getLogger().warning("[DonateDebug] Guild null: " + guildName);
+            Bukkit.getLogger().warning(
+                    "[DonateDebug] Guild null: " + guildName
+            );
             return;
         }
 
         if (!guild.hasMember(memberId)) {
-            Bukkit.getLogger().warning("[DonateDebug] Member không tồn tại trong guild: " + memberId);
+            Bukkit.getLogger().warning(
+                    "[DonateDebug] Member không tồn tại trong guild: "
+                            + memberId
+            );
             return;
         }
 
         Member info = guild.getMembers().get(memberId);
 
         if (info == null) {
-            Bukkit.getLogger().warning("[DonateDebug] Member object null: " + memberId);
+            Bukkit.getLogger().warning(
+                    "[DonateDebug] Member object null: "
+                            + memberId
+            );
             return;
         }
 
         int oldScore = info.getScore();
-        int newScore = (int)Math.max(0,Math.min(Integer.MAX_VALUE,(long)oldScore+points));
+        int newScore = oldScore + points;
 
-        Bukkit.getLogger().info("[DonateDebug] Update điểm cho "
-                + info.getName()
-                + " | Cũ=" + oldScore
-                + " | +=" + points
-                + " | Mới=" + newScore);
+        Bukkit.getLogger().info(
+                "[DonateDebug] Update điểm cho "
+                        + info.getName()
+                        + " | Cũ=" + oldScore
+                        + " | +=" + points
+                        + " | Mới=" + newScore
+        );
 
-        info.setScore(newScore);
+        Member updatedMember = new Member(
+                info.getUUID(),
+                info.getName(),
+                info.getJoinDate(),
+                info.getRank(),
+                newScore
+        );
 
-        // 🔥 VERIFY NGAY SAU PUT
-        Member verify = guild.getMembers().get(memberId);
-        Bukkit.getLogger().info("[DonateDebug] Verify score sau update = " + verify.getScore());
+        guild.getMembers().put(
+                memberId,
+                updatedMember
+        );
     }
 
-
     public void addExpToGuild(Player player, int amount) {
+
+        if (player == null || amount <= 0)
+            return;
+
         Guild guild = getPlayerGuild(player);
-        if (guild != null) {
-            guild.addExp(amount);
-            saveGuildSync(guild.getName());
-        }
+
+        if (guild == null)
+            return;
+
+
+        // addExp() sẽ:
+        // 1. Cộng totalContribution
+        // 2. Cộng EXP level hiện tại
+        // 3. Xử lý level up
+        // 4. Giữ lại EXP dư
+        guild.addExp(amount);
+        refreshGuild(guild);
+
+        saveGuildSync(guild.getName());
+
+        // Refresh GUI SAU KHI score + EXP + level
+        // đã được cập nhật đầy đủ
+        refreshGuildGUIs(guild);
     }
 
     public void toggleGuildChat(Player player) {
@@ -473,7 +575,7 @@ public class GuildManager {
 
     public String formatGuildChatMessage(Guild guild, Player sender, String message) {
         Member senderInfo = guild.getMembers().get(sender.getUniqueId());
-        String rankName = senderInfo != null ? permissions.display(permissions.rank(guild,sender.getUniqueId())) : "Member";
+        String rankName = senderInfo != null ? senderInfo.getRank() : "Member";
 
         String format = "§7[§b{rank}§7] §e{player}§7: §f{message}";
         return format
@@ -500,7 +602,7 @@ public class GuildManager {
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player member : onlineMembers) {
-                String parsedMessage = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")?PlaceholderAPI.setPlaceholders(member, formatted):formatted;
+                String parsedMessage = PlaceholderAPI.setPlaceholders(member, formatted);
                 member.sendMessage(parsedMessage);
             }
         });
@@ -519,7 +621,7 @@ public class GuildManager {
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player member : onlineMembers) {
-                String parsedMessage = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")?PlaceholderAPI.setPlaceholders(member, message):message;
+                String parsedMessage = PlaceholderAPI.setPlaceholders(member, message);
                 member.sendMessage(parsedMessage);
             }
         });
@@ -534,7 +636,10 @@ public class GuildManager {
     public void requestItem(String guildName, ItemStack item, UUID playerId) {
         String key = itemKey(item);
 
-        List<UUID> queue=itemRequests.computeIfAbsent(guildName,g->new HashMap<>()).computeIfAbsent(key,k->new ArrayList<>());if(!queue.contains(playerId))queue.add(playerId);
+        itemRequests
+                .computeIfAbsent(guildName, g -> new HashMap<>())
+                .computeIfAbsent(key, k -> new ArrayList<>())
+                .add(playerId);
     }
 
     public List<UUID> getItemRequesters(String guildName, ItemStack item) {
@@ -556,23 +661,35 @@ public class GuildManager {
     }
 
     public String itemKey(ItemStack item) {
-        return Base64.getEncoder().encodeToString(item.serializeAsBytes());
+        return item.getType().toString() + ":" + item.getDurability();
     }
 
-    public void approveRequest(Player leader, ItemStack item){
-        Guild g=getPlayerGuild(leader);if(g==null)return;
-        if(!permissions.allows(g,leader.getUniqueId(),GuildPermissions.Action.APPROVE))return;
-        ItemStack real=getItemFromStorageByKey(g,itemKey(item));if(real==null){leader.sendMessage("§cVật phẩm không còn trong kho.");return;}
-        List<UUID> requests=getItemRequesters(g.getName(),real);if(requests.isEmpty())return;
-        UUID id=requests.get(0);Player p=Bukkit.getPlayer(id);Member member=g.getMembers().get(id);
-        if(member==null){requests.remove(0);leader.sendMessage("§cNgười xin đã rời guild.");return;}
-        if(p==null){leader.sendMessage("§cNgười xin đang offline.");return;}
-        if(!permissions.allows(g,id,GuildPermissions.Action.REQUEST)){leader.sendMessage("§cNgười xin không còn quyền yêu cầu vật phẩm.");return;}
-        int cost=ItemValueCalculator.points(real);if(cost<=0||member.getScore()<cost){leader.sendMessage("§cKhông đủ điểm.");return;}
-        int room=0;for(ItemStack slot:p.getInventory().getStorageContents()){if(slot==null||slot.getType().isAir())room+=real.getMaxStackSize();else if(slot.isSimilar(real))room+=Math.max(0,real.getMaxStackSize()-slot.getAmount());}
-        if(room<real.getAmount()){leader.sendMessage("§cTúi đồ người nhận đã đầy.");return;}
-        ItemStack grant=real.clone();removeItemFromStorage(g,real);updateMemberPoints(g.getName(),id,-cost);
-        p.getInventory().addItem(grant);clearItemRequest(g.getName(),grant);saveGuildSync(g.getName());p.sendMessage("§aĐã nhận vật phẩm từ kho Guild.");
+    public void approveRequest(Player leader, ItemStack item) {
+        Guild g = getPlayerGuild(leader);
+        List<UUID> requesters = getItemRequesters(g.getName(), item);
+
+        if (requesters.isEmpty()) {
+            leader.sendMessage("§cKhông có ai xin item này.");
+            return;
+        }
+
+        UUID approved = requesters.get(0);
+        Player approvedPlayer = Bukkit.getPlayer(approved);
+        if (approvedPlayer != null) {
+            approvedPlayer.getInventory().addItem(item);
+            approvedPlayer.sendMessage("§aYêu cầu item của bạn đã được duyệt.");
+        }
+
+        // Tự động từ chối các người còn lại
+        for (int i = 1; i < requesters.size(); i++) {
+            UUID denied = requesters.get(i);
+            Player deniedPlayer = Bukkit.getPlayer(denied);
+            if (deniedPlayer != null) {
+                deniedPlayer.sendMessage("§cYêu cầu item của bạn bị từ chối (người khác đã được duyệt).");
+            }
+        }
+
+        clearItemRequest(g.getName(), item);
     }
 
     public ItemStack getItemFromStorageByKey(Guild guild, String key) {
@@ -582,7 +699,7 @@ public class GuildManager {
         if (storage == null) return null;
 
         for (ItemStack item : storage.getContents()) {
-            if (item == null || item.getType().isAir()) continue;
+            if (item == null || item.getType() == Material.AIR) continue;
 
             if (itemKey(item).equals(key)) {
                 return item;
@@ -611,43 +728,97 @@ public class GuildManager {
         return guildChatMode.contains(playerId);
     }
 
+    private void refreshGuildGUIs(Guild guild) {
 
-    public boolean invite(Player actor,Player target){
-        Guild g=getPlayerGuild(actor);
-        if(!permissions.allows(g,actor.getUniqueId(),GuildPermissions.Action.INVITE)){actor.sendMessage("§cBạn không có quyền mời.");return false;}
-        if(g.getMembers().size()>=permissions.limit(g)){actor.sendMessage("§cGuild đã đủ thành viên.");return false;}
-        if(getPlayerGuild(target)!=null){actor.sendMessage("§cNgười chơi đã có Guild.");return false;}
-        inviteMember(target.getUniqueId(),g.getName());audit(g,actor.getUniqueId(),"INVITE",target.getUniqueId(),target.getName());return true;
+        if (guild == null)
+            return;
+
+        for (UUID memberId : guild.getMembers().keySet()) {
+
+            Player player = Bukkit.getPlayer(memberId);
+
+            if (player == null || !player.isOnline())
+                continue;
+
+            Inventory inventory =
+                    player.getOpenInventory().getTopInventory();
+
+            if (!(inventory.getHolder() instanceof GUIHolder holder))
+                continue;
+
+            if (holder.getType() != GUIType.GUILD_INFO
+                    && holder.getType() != GUIType.DONATE)
+                continue;
+
+            GuildGUI.refreshGuildInfoGUI(
+                    player,
+                    guild
+            );
+        }
     }
-    public UUID findMember(Guild g,String name){
-        if(g==null||name==null)return null;
-        return g.getMembers().entrySet().stream().filter(e->e.getKey().toString().equalsIgnoreCase(name)||name.equalsIgnoreCase(e.getValue().getName())).map(Map.Entry::getKey).findFirst().orElse(null);
+
+    // NameTag hiện Guild Name
+    private static String buildText(Guild guild) {
+        String icon = guild.getIconGlyph().isEmpty() ? "" : guild.getIconGlyph() + " ";
+        return icon + "§" + guild.getColorCode() + "§l" + guild.getName()
+                + "\n§7Level " + guild.getLevel();
     }
-    public boolean changeRank(Player actor,UUID target,int delta){
-        Guild g=getPlayerGuild(actor);UUID id=actor.getUniqueId();
-        if(!permissions.allows(g,id,GuildPermissions.Action.EDIT_RANK)||!permissions.outranks(g,id,target)){actor.sendMessage("§cKhông có quyền chỉnh cấp bậc thành viên này.");return false;}
-        Guild.RankType old=permissions.rank(g,target);int next=old.getLevel()+delta;
-        if(next<1||next>=permissions.rank(g,id).getLevel()||next>=5){actor.sendMessage("§cCấp bậc không hợp lệ.");return false;}
-        Guild.RankType rank=Guild.RankType.fromLevel(next);g.getMembers().get(target).setRank(rank.name());saveGuildSync(g.getName());
-        audit(g,id,delta>0?"PROMOTE":"DEMOTE",target,old.name()+" -> "+rank.name());actor.sendMessage("§aĐã đổi cấp bậc thành "+permissions.display(rank));return true;
+
+    private static Location tagLoc(Player p) {
+        return p.getLocation().add(0, p.isSneaking() ? HEIGHT_SNEAK : HEIGHT_STAND, 0);
     }
-    public boolean transfer(Player actor,UUID target){
-        Guild g=getPlayerGuild(actor);UUID id=actor.getUniqueId();
-        if(!permissions.allows(g,id,GuildPermissions.Action.TRANSFER)||target==null||!g.hasMember(target)||target.equals(id)){actor.sendMessage("§cKhông thể chuyển chủ Guild.");return false;}
-        g.transferLeader(target);saveGuildSync(g.getName());audit(g,id,"TRANSFER",target,"");broadcastToGuild(plugin,g,"§aGuild có chủ mới: "+g.getMembers().get(target).getName());return true;
+
+    /** Tạo lại tag cho player (gọi trên main thread). */
+    public static void update(Player player) {
+        remove(player);
+        if (!player.isOnline() || player.isDead()) return;
+
+        Guild guild = GuildManager.getInstance().getPlayerGuild(player);
+        if (guild == null) return;
+
+        TextDisplay td = player.getWorld().spawn(tagLoc(player), TextDisplay.class, d -> {
+            d.setText(buildText(guild));
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            d.setSeeThrough(false);
+            d.setShadowed(true);
+            d.setPersistent(false);      // không lưu vào world
+            d.setTeleportDuration(2);    // client nội suy khi teleport
+        });
+
+        player.hideEntity(Main.getInstance(), td); // chính chủ không thấy
+        displays.put(player.getUniqueId(), td);
     }
-    private void cleanupMember(Guild g,UUID id){
-        guildChatMode.remove(id);pendingInvites.remove(id);
-        Map<String,List<UUID>> requests=itemRequests.get(g.getName());if(requests!=null){requests.values().forEach(list->list.remove(id));requests.entrySet().removeIf(e->e.getValue().isEmpty());}
+
+    /** Chỉ đổi text (khi guild lên level), không spawn lại. */
+    public static void refreshGuild(Guild guild) {
+        String text = buildText(guild);
+        for (UUID id : guild.getMembers().keySet()) {
+            TextDisplay td = displays.get(id);
+            if (td != null && td.isValid()) td.setText(text);
+        }
     }
-    public void touch(Player player){
-        Guild g=getPlayerGuild(player);if(g==null)return;Member m=g.getMembers().get(player.getUniqueId());m.setName(player.getName());m.setLastSeen(System.currentTimeMillis());saveGuildSync(g.getName());
+
+    public static void remove(Player player) {
+        TextDisplay old = displays.remove(player.getUniqueId());
+        if (old != null && old.isValid()) old.remove();
     }
-    public void disconnect(Player player){touch(player);guildChatMode.remove(player.getUniqueId());}
-    public void audit(Guild g,UUID actor,String action,UUID target,String detail){
-        try{var dir=plugin.getDataFolder().toPath().resolve("audit");java.nio.file.Files.createDirectories(dir);
-            Map<String,Object> record=new LinkedHashMap<>();record.put("time",java.time.Instant.now().toString());record.put("guild",g.getName());record.put("actor",actor);record.put("action",action);record.put("target",target);record.put("detail",detail);
-            java.nio.file.Files.writeString(dir.resolve("membership.jsonl"),new Gson().toJson(record)+System.lineSeparator(),java.nio.charset.StandardCharsets.UTF_8,java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
-        }catch(IOException ex){plugin.getLogger().warning("Không ghi được audit: "+ex.getMessage());}
+
+    public static void removeAll() {
+        displays.values().forEach(d -> { if (d.isValid()) d.remove(); });
+        displays.clear();
+    }
+
+    public static void tickAll() {
+        for (var entry : displays.entrySet()) {
+            Player p = Bukkit.getPlayer(entry.getKey());
+            TextDisplay td = entry.getValue();
+            if (p == null || !td.isValid()) continue;
+
+            td.teleport(tagLoc(p));
+
+            boolean hidden = p.isInvisible() || p.getGameMode() == GameMode.SPECTATOR;
+            td.setViewRange(hidden ? 0f : 1f);
+        }
     }
 }

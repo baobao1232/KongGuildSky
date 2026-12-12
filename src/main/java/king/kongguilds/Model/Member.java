@@ -8,9 +8,6 @@ public class Member {
     private String joinDate;
     private String rank;
     private int score;
-    private long lastSeen;
-    public long getLastSeen(){return lastSeen;}
-    public void setLastSeen(long time){lastSeen=time;}
 
     public Member(UUID uuid, String name, String joinDate, String rank, int score) {
         this.uuid = uuid;

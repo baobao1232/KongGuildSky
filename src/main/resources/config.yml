@@ -1,83 +1,39 @@
 guild-levels:
-  '1': 0
-  '2': 1000
-  '3': 3000
-  '4': 7000
-  '5': 15000
-  '6': 30000
-  '7': 60000
-  '8': 100000
-  '9': 180000
-  '10': 300000
+  1: 0
+  2: 15000
+  3: 30000
+  4: 50000
+  5: 100000
+guild-max-members:
+  1: 10
+  2: 15
+  3: 20
+  4: 25
+  5: 30
+bosses:
+  world:
+    - TestKing
+  guild:
+    - TestKingBoss
+guild-skill-tree:
+  lane:
+    horizontal:
+      material: PAPER
+      model-1: 10001
+      model-2: 10002
 
-# Phase 02: giới hạn thành viên theo cấp Guild
-member-limit:
-  default: 10
-  levels:
-    '1': 10
-    '2': 15
-    '3': 20
-    '4': 25
-    '5': 30
-    '6': 35
-    '7': 40
-    '8': 45
-    '9': 50
-    '10': 60
-
-ranks:
-  leader:
-    display-name: 'Leader'
-    permissions:
-      invite: true
-      kick: true
-      approve: true
-      donate: true
-      request: true
-      edit-rank: true
-      upgrade: true
-      edit-info: true
-  coleader:
-    display-name: 'Co-Leader'
-    permissions:
-      invite: true
-      kick: true
-      approve: true
-      donate: true
-      request: true
-      edit-rank: true
-      upgrade: true
-      edit-info: true
-  moderator:
-    display-name: 'Moderator'
-    permissions:
-      invite: true
-      kick: true
-      approve: false
-      donate: true
-      request: true
-      edit-rank: false
-      upgrade: false
-      edit-info: false
-  officer:
-    display-name: 'Officer'
-    permissions:
-      invite: true
-      kick: false
-      approve: false
-      donate: true
-      request: true
-      edit-rank: false
-      upgrade: false
-      edit-info: false
-  member:
-    display-name: 'Member'
-    permissions:
-      invite: false
-      kick: false
-      approve: false
-      donate: true
-      request: true
-      edit-rank: false
-      upgrade: false
-      edit-info: false
+    vertical:
+      material: PAPER
+      model-1: 10003
+      model-2: 10004
+guild-icons:
+  dragon:
+    glyph: "\uE001"
+    name: "Rồng"
+    material: PAPER
+    custom-model-data: 1001
+  sword:
+    glyph: "\uE002"
+    name: "Kiếm"
+    material: PAPER
+    custom-model-data: 1002

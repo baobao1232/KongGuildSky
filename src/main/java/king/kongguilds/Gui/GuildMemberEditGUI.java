@@ -24,10 +24,9 @@ public class GuildMemberEditGUI {
             return;
         }
 
-        Inventory gui = Bukkit.createInventory(new GUIHolder(GUIType.MEMBER_EDIT,0).bind(guild.getName()), 27,
+        Inventory gui = Bukkit.createInventory(null, 27,
                 ChatColor.DARK_GREEN + "EditMember:" + targetMemberId.toString());
 
-        ((GUIHolder)gui.getHolder()).key(4,targetMemberId.toString());
         // Tạo item đại diện cho member (player head)
         ItemStack memberHead = new ItemStack(Material.PLAYER_HEAD);
         ItemMeta meta = memberHead.getItemMeta();

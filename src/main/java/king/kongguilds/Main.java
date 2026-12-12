@@ -2,12 +2,17 @@ package king.kongguilds;
 
 import king.kongguilds.Command.GuildCommands;
 import king.kongguilds.Config.GuildConfig;
+import king.kongguilds.Config.GuildIconConfig;
 import king.kongguilds.License.LicenseManager;
+import king.kongguilds.Listener.BossLootListener;
+import king.kongguilds.Listener.GuildCreateListener;
 import king.kongguilds.Listener.GuildListener;
-import king.kongguilds.Manager.GuildManager;
-import king.kongguilds.Manager.MessageManager;
+import king.kongguilds.Listener.MythicMobDropListener;
+import king.kongguilds.Manager.*;
 import king.kongguilds.Model.Guild;
 import king.kongguilds.TaskManager.TaskManager;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -18,7 +23,8 @@ public class Main extends JavaPlugin {
     private static Main instance;
     private GuildManager guildManager;
     private MessageManager messageManager;
-
+    private BossLootManager bossLootManager;
+    private AuctionManager auctionManager;
 
     @Override
     public void onEnable() {
@@ -34,28 +40,41 @@ public class Main extends JavaPlugin {
 //        getLogger().info("✅ License OK. Đang bật plugin...");
 
 
-        migrateLegacy();
         createPluginFolder();
         loadPluginConfig();
-        if (!loadMessages()) return;
+        GuildSkillManager.load(this);
+
+
+        if (!loadMessages()) {
+            return;
+        }
 
 
         guildManager = new GuildManager(this, messageManager);
 
-        // ✅ ĐĂNG KÝ NGAY
+        // Khởi tạo BossLootManager trước khi đăng ký Listener
+        bossLootManager = new BossLootManager(this);
 
+        auctionManager = new AuctionManager(this);
 
-        // async load dữ liệu thì để async
+        registerCommands();
+        registerListeners();
+
         guildManager.asyncLoadGuilds(() -> {
-            registerCommands();
-            registerListeners();
             startTasks();
+
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                GuildManager.update(p);
+            }
+
             getLogger().info("KongGuilds đã bật thành công!");
         });
     }
 
     @Override
     public void onDisable() {
+        GuildManager.removeAll();
+
         if (guildManager != null) {
             for (Guild guild : guildManager.getAllGuilds()) {
                 guildManager.saveGuildSync(guild.getName());
@@ -65,27 +84,15 @@ public class Main extends JavaPlugin {
         getLogger().info("KongGuilds đã tắt.");
     }
 
-    private void migrateLegacy(){
-        java.nio.file.Path old=getDataFolder().toPath().resolveSibling("KongGuilds"),dst=getDataFolder().toPath();
-        if(!java.nio.file.Files.isDirectory(old)||java.nio.file.Files.exists(dst.resolve("Guilds")))return;
-        try(var files=java.nio.file.Files.walk(old)){
-            for(var source:files.toList()){
-                var relative=old.relativize(source);
-                if(relative.getNameCount()>0&&(relative.startsWith("Guilds")||relative.toString().equals("config.yml")||relative.toString().equals("messages.yml"))){
-                    var target=dst.resolve(relative);
-                    if(java.nio.file.Files.isDirectory(source))java.nio.file.Files.createDirectories(target);
-                    else if(!java.nio.file.Files.exists(target)){java.nio.file.Files.createDirectories(target.getParent());java.nio.file.Files.copy(source,target);}
-                }
-            }
-        }catch(java.io.IOException ex){throw new IllegalStateException("Không thể chuyển dữ liệu Guild cũ",ex);}
-    }
     private void createPluginFolder() {
         getDataFolder().mkdirs();
         saveDefaultConfig();
+        saveResource("messages.yml", false);
     }
 
     private void loadPluginConfig() {
         GuildConfig.load(this);
+        GuildIconConfig.load(this);
     }
 
     private boolean loadMessages() {
@@ -107,10 +114,14 @@ public class Main extends JavaPlugin {
 
     private void registerListeners() {
         getServer().getPluginManager().registerEvents(new GuildListener(this, guildManager, messageManager), this);
+        getServer().getPluginManager().registerEvents(new MythicMobDropListener(), this);
+        getServer().getPluginManager().registerEvents(new BossLootListener(bossLootManager), this);
+        getServer().getPluginManager().registerEvents(new GuildCreateListener(this), this);
     }
 
     private void startTasks() {
         TaskManager.startInviteCleanupTask(this, guildManager); // ✅ gọn gàng, đồng bộ
+        TaskManager.startGuildTagTask(this);
     }
 
     public static Main getInstance() {
@@ -121,5 +132,9 @@ public class Main extends JavaPlugin {
         return this.guildManager;
     }
 
+    public BossLootManager getBossLootManager() {
+        return bossLootManager;
+    }
 
+    public AuctionManager getAuctionManager() { return auctionManager; }
 }
