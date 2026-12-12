@@ -1,0 +1,10 @@
+message:
+  member:
+    only_players: '&cLệnh này chỉ dành cho người chơi.'
+    usage: '&e/g create | info | invite | accept | leave | donate | storage | chat'
+    not_in_guild: '&cBạn chưa có Guild.'
+    player_not_found: '&cKhông tìm thấy người chơi.'
+    storage_opened: '&aĐã mở kho Guild.'
+    reject_success: '&aĐã từ chối lời mời.'
+  admin:
+    no_permission: '&cBạn không có quyền.'
