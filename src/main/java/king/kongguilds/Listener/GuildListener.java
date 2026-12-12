@@ -5,6 +5,7 @@ import king.kongguilds.Gui.GUIType;
 import king.kongguilds.Gui.GuildGUI;
 import king.kongguilds.Gui.GuildMemberEditGUI;
 import king.kongguilds.Manager.GuildManager;
+import king.kongguilds.Manager.GuildPermissions.Action;
 import king.kongguilds.Manager.ItemValueCalculator;
 import king.kongguilds.Manager.MessageManager;
 import king.kongguilds.Model.Guild;
@@ -68,6 +69,8 @@ public class GuildListener implements Listener {
         int slot = event.getRawSlot();
         int page = holder.getPage();
 
+        String memberKey=holder.key(slot);
+        if(memberKey!=null){UUID id=UUID.fromString(memberKey);if(guildManager.permissions().outranks(guild,player.getUniqueId(),id)&&(guildManager.permissions().allows(guild,player.getUniqueId(),Action.EDIT_RANK)||guildManager.permissions().allows(guild,player.getUniqueId(),Action.KICK)))Bukkit.getScheduler().runTask(plugin,()->GuildMemberEditGUI.openEditGUI(player,guild,id));return;}
         if (slot == 8) {
             player.closeInventory();
             return;
@@ -93,14 +96,14 @@ public class GuildListener implements Listener {
         }
 
         if (slot == 34) {
-            GuildGUI.openDonateGUI(player, guild);
+            if(guildManager.permissions().allows(guild,player.getUniqueId(),Action.DONATE))GuildGUI.openDonateGUI(player, guild);
         }
 
         if (slot == 35) {
             Member self = guild.getMembers().get(player.getUniqueId());
             if (self == null) return;
 
-            if (Guild.RankType.parse(self.getRank()).getLevel()<4) {
+            if (!guildManager.permissions().allows(guild,player.getUniqueId(),Action.APPROVE)) {
                 player.sendMessage("§cBạn không có quyền duyệt yêu cầu vật phẩm.");
                 return;
             }
@@ -118,6 +121,7 @@ public class GuildListener implements Listener {
         if(!(e.getInventory().getHolder() instanceof GUIHolder h)||h.getType()!=GUIType.DONATE)return;
         e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
         Guild g=guildManager.getPlayerGuild(p);if(g==null||!g.getName().equals(h.guildName()))return;
+        if(!guildManager.permissions().allows(g,p.getUniqueId(),Action.DONATE))return;
         int raw=e.getRawSlot();if(raw<0)return;
         if(raw<e.getInventory().getSize()){
             if(raw==8)Bukkit.getScheduler().runTask(plugin,()->GuildGUI.openGuildInfoGUI(p,g,0));
@@ -147,7 +151,7 @@ public class GuildListener implements Listener {
 
         Player player = (Player) e.getWhoClicked();
         Guild guild = guildManager.getPlayerGuild(player);
-        if (guild == null) return;
+        if (guild == null||!guild.getName().equals(holder.guildName())) return;
 
         int rawSlot = e.getRawSlot();
 
@@ -170,7 +174,7 @@ public class GuildListener implements Listener {
         }
 
         // ===== CLICK ITEM TRONG STORAGE =====
-        if (!isDonateSlot(rawSlot)) return;
+        if (!isDonateSlot(rawSlot)||!guildManager.permissions().allows(guild,player.getUniqueId(),Action.REQUEST)) return;
 
         ItemStack clicked = guildManager.getItemFromStorageByKey(guild,holder.key(rawSlot));
         if (clicked == null || clicked.getType().isAir()) return;
@@ -184,7 +188,7 @@ public class GuildListener implements Listener {
         e.setCancelled(true);Player p=(Player)e.getWhoClicked();Guild g=guildManager.getPlayerGuild(p);
         if(g==null||!g.getName().equals(h.guildName()))return;
         if(e.getRawSlot()==16){Bukkit.getScheduler().runTask(plugin,()->{p.closeInventory();});return;}
-        if(e.getRawSlot()!=15)return;
+        if(e.getRawSlot()!=15||!guildManager.permissions().allows(g,p.getUniqueId(),Action.REQUEST))return;
         ItemStack item=guildManager.getItemFromStorageByKey(g,h.key(13));if(item==null){p.sendMessage("§cVật phẩm không còn trong kho.");return;}
         int cost=ItemValueCalculator.points(item);Member m=g.getMembers().get(p.getUniqueId());if(cost<=0||m.getScore()<cost){p.sendMessage("§cKhông đủ điểm.");return;}
         guildManager.requestItem(g.getName(),item,p.getUniqueId());p.sendMessage("§aĐã gửi yêu cầu. Điểm chỉ trừ khi duyệt.");
@@ -194,7 +198,7 @@ public class GuildListener implements Listener {
         if(!(e.getInventory().getHolder() instanceof GUIHolder h)||h.getType()!=GUIType.APPROVE_REQUEST)return;
         e.setCancelled(true);Player p=(Player)e.getWhoClicked();Guild g=guildManager.getPlayerGuild(p);
         if(g==null||!g.getName().equals(h.guildName()))return;
-        if(Guild.RankType.parse(g.getMembers().get(p.getUniqueId()).getRank()).getLevel()<4)return;
+        if(!guildManager.permissions().allows(g,p.getUniqueId(),Action.APPROVE))return;
         String key=h.key(e.getRawSlot());if(key==null)return;
         ItemStack item=guildManager.getItemFromStorageByKey(g,key);if(item==null){p.sendMessage("§cVật phẩm không còn trong kho.");return;}
         guildManager.approveRequest(p,item);
@@ -209,11 +213,7 @@ public class GuildListener implements Listener {
         Player player = event.getPlayer();
         if (!guildManager.isInGuildChatMode(player.getUniqueId())) return;
 
-        Guild guild = guildManager.getPlayerGuild(player);
-        if (guild == null) return;
-
-        event.setCancelled(true);
-        guildManager.sendGuildMessage(plugin, guild, player, event.getMessage());
+        event.setCancelled(true);String message=event.getMessage();Bukkit.getScheduler().runTask(plugin,()->{Guild g=guildManager.getPlayerGuild(player);if(g!=null)guildManager.sendGuildMessage(plugin,g,player,message);});
     }
 
     /* =========================
@@ -223,4 +223,20 @@ public class GuildListener implements Listener {
         GuildGUI.openStorageGUI(player, guild);
     }
 
+
+    @EventHandler public void onMemberEdit(InventoryClickEvent e){
+        if(!(e.getInventory().getHolder() instanceof GUIHolder h)||h.getType()!=GUIType.MEMBER_EDIT)return;
+        e.setCancelled(true);Player p=(Player)e.getWhoClicked();Guild g=guildManager.getPlayerGuild(p);
+        if(g==null||!g.getName().equals(h.guildName())||h.key(4)==null)return;
+        UUID id=UUID.fromString(h.key(4));if(!guildManager.permissions().outranks(g,p.getUniqueId(),id))return;
+        switch(e.getRawSlot()){
+            case 11 -> guildManager.changeRank(p,id,1);
+            case 15 -> guildManager.changeRank(p,id,-1);
+            case 22 -> guildManager.kickMember(p,g.getName(),id);
+            default -> {return;}
+        }
+        Bukkit.getScheduler().runTask(plugin,()->{if(g.hasMember(id))GuildMemberEditGUI.openEditGUI(p,g,id);else GuildGUI.openGuildInfoGUI(p,g,0);});
+    }
+    @EventHandler public void onJoin(org.bukkit.event.player.PlayerJoinEvent e){guildManager.touch(e.getPlayer());}
+    @EventHandler public void onQuit(org.bukkit.event.player.PlayerQuitEvent e){guildManager.disconnect(e.getPlayer());}
 }
