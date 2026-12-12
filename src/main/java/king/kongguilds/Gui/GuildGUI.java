@@ -30,12 +30,13 @@ public class GuildGUI {
         }
 
         Inventory gui = Bukkit.createInventory(
-                new GUIHolder(GUIType.GUILD_INFO, page),
+                new GUIHolder(GUIType.GUILD_INFO, page).bind(guild.getName()),
                 36,
                 ChatColor.GREEN + "Guild: " + guild.getName()
         );
 
         renderMemberList(gui, guild, page);
+        gui.setItem(30,createItem(Material.ARROW,"§eTrang trước"));gui.setItem(32,createItem(Material.ARROW,"§eTrang sau"));
         renderCommonGuildMenu(gui, player, guild);
 
         player.openInventory(gui);
@@ -46,7 +47,7 @@ public class GuildGUI {
        ========================= */
     public static void openDonateGUI(Player player, Guild guild) {
         Inventory donate = Bukkit.createInventory(
-                new GUIHolder(GUIType.DONATE, 0),
+                new GUIHolder(GUIType.DONATE, 0).bind(guild.getName()),
                 36,
                 "Donate vật phẩm"
         );
@@ -81,7 +82,7 @@ public class GuildGUI {
             SkullMeta meta = (SkullMeta) head.getItemMeta();
             if (meta != null) {
                 meta.setOwningPlayer(off);
-                meta.setDisplayName("§e" + off.getName());
+                meta.setDisplayName("§e" + (off.getName()==null?info.getName():off.getName()));
                 meta.setLore(Arrays.asList(
                         "§7Rank: " + info.getRank(),
                         "§7Ngày tham gia: " + info.getJoinDate(),
@@ -117,8 +118,8 @@ public class GuildGUI {
 
         gui.setItem(17, createItem(
                 Material.BEACON,
-                "§bThông tin căn cứ",
-                "§7Xem căn cứ của Guild"
+                "§bThông tin Guild",
+                "§7Cấp: "+guild.getLevel(),"§7EXP: "+guild.getExp(),"§7Thành viên: "+guild.getMembers().size()
         ));
 
         gui.setItem(26, createItem(
@@ -135,7 +136,7 @@ public class GuildGUI {
         Member self = guild.getMembers().get(player.getUniqueId());
         if (self != null &&
                 (self.getRank().equalsIgnoreCase("Leader")
-                        || self.getRank().equalsIgnoreCase("Co-Leader"))) {
+                        || Guild.RankType.parse(self.getRank())==Guild.RankType.COLEADER)) {
 
             gui.setItem(35, createItem(
                     Material.BOOK,
@@ -149,7 +150,7 @@ public class GuildGUI {
         Inventory storage = guild.getSharedStorageInventory();
 
         Inventory gui = Bukkit.createInventory(
-                new GUIHolder(GUIType.STORAGE, 0),
+                new GUIHolder(GUIType.STORAGE, 0).bind(guild.getName()),
                 36,
                 "Kho Chung Guild " + guild.getName()
         );
@@ -158,12 +159,12 @@ public class GuildGUI {
 
         ItemStack[] realItems = storage.getContents();
 
-        for (int i = 0; i < DONATE_SLOTS.length; i++) {
+        for (int i = 0; i < Math.min(DONATE_SLOTS.length,realItems.length); i++) {
             ItemStack item = realItems[i];
             if (item == null || item.getType().isAir()) continue;
 
             // ✅ GẮN SCORE ẢO Ở ĐÂY
-            gui.setItem(DONATE_SLOTS[i], applyScoreView(item));
+            gui.setItem(DONATE_SLOTS[i], applyScoreView(item));((GUIHolder)gui.getHolder()).key(DONATE_SLOTS[i],GuildManager.getInstance().itemKey(item));
         }
 
         player.openInventory(gui);
@@ -172,15 +173,15 @@ public class GuildGUI {
     public static void openRequestItemGUI(Player player, Guild guild, ItemStack item) {
 
         Inventory gui = Bukkit.createInventory(
-                new GUIHolder(GUIType.REQUEST_ITEM, 0),
+                new GUIHolder(GUIType.REQUEST_ITEM, 0).bind(guild.getName()),
                 27,
                 "Xin vật phẩm"
         );
 
         ItemStack preview = item.clone();
-        gui.setItem(13, preview);
+        gui.setItem(13, preview);((GUIHolder)gui.getHolder()).key(13,GuildManager.getInstance().itemKey(item));
 
-        double score = ItemValueCalculator.calculateItemValue(item);
+        double score = ItemValueCalculator.points(item);
 
         gui.setItem(11, createItem(
                 Material.PAPER,
@@ -207,7 +208,7 @@ public class GuildGUI {
             GuildManager guildManager
     ) {
         Inventory gui = Bukkit.createInventory(
-                new GUIHolder(GUIType.APPROVE_REQUEST, 0),
+                new GUIHolder(GUIType.APPROVE_REQUEST, 0).bind(guild.getName()),
                 36,
                 "Duyệt yêu cầu vật phẩm"
         );
@@ -246,7 +247,7 @@ public class GuildGUI {
             meta.setLore(lore);
             view.setItemMeta(meta);
 
-            gui.setItem(slot++, view);
+            if(slot>=gui.getSize())break;((GUIHolder)gui.getHolder()).key(slot,itemKey);gui.setItem(slot++, view);
         }
 
         leader.openInventory(gui);
@@ -276,7 +277,7 @@ public class GuildGUI {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return item;
 
-        double score = ItemValueCalculator.calculateItemValue(item);
+        double score = ItemValueCalculator.points(item);
 
         List<String> lore = meta.hasLore()
                 ? new ArrayList<>(meta.getLore())
