@@ -69,6 +69,10 @@ public class Guild {
         return name;
     }
 
+    public void transferLeader(UUID target){
+        if(target==null||target.equals(leader)||!members.containsKey(target))throw new IllegalArgumentException("Invalid leader");
+        members.get(leader).setRank(RankType.COLEADER.name());members.get(target).setRank(RankType.LEADER.name());leader=target;
+    }
     public UUID getLeader() {
         return leader;
     }
