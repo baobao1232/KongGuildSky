@@ -91,7 +91,7 @@ public class GuildGUI {
                 head.setItemMeta(meta);
             }
 
-            gui.setItem(slots.get(idx), head);
+            gui.setItem(slots.get(idx), head);((GUIHolder)gui.getHolder()).key(slots.get(idx),entry.getKey().toString());
         }
     }
 
@@ -134,9 +134,7 @@ public class GuildGUI {
         ));
 
         Member self = guild.getMembers().get(player.getUniqueId());
-        if (self != null &&
-                (self.getRank().equalsIgnoreCase("Leader")
-                        || Guild.RankType.parse(self.getRank())==Guild.RankType.COLEADER)) {
+        if (GuildManager.getInstance().permissions().allows(guild,player.getUniqueId(),king.kongguilds.Manager.GuildPermissions.Action.APPROVE)) {
 
             gui.setItem(35, createItem(
                     Material.BOOK,
