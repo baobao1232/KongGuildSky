@@ -1,28 +1,10 @@
 package king.kongguilds.Manager;
 
-import com.fastasyncworldedit.core.FaweAPI;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.sk89q.worldedit.EditSession;
-import com.sk89q.worldedit.WorldEdit;
-import com.sk89q.worldedit.extent.clipboard.Clipboard;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormat;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormats;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardReader;
-import com.sk89q.worldedit.function.operation.Operation;
-import com.sk89q.worldedit.function.operation.Operations;
-import com.sk89q.worldedit.math.BlockVector3;
-import com.sk89q.worldedit.regions.CuboidRegion;
-import com.sk89q.worldedit.regions.Region;
-import com.sk89q.worldedit.session.ClipboardHolder;
-import com.sk89q.worldedit.world.block.BlockTypes;
-import eu.decentsoftware.holograms.api.holograms.Hologram;
-import king.kongguilds.Base.BaseData;
-import king.kongguilds.Base.BaseHologramManager;
 import king.kongguilds.Model.Guild;
 import king.kongguilds.Model.Member;
 import king.kongguilds.Model.TimedInvite;
-import king.kongguilds.WorldGuard.BaseRegionManager;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.*;
@@ -44,8 +26,7 @@ public class GuildManager {
     private final Map<UUID, TimedInvite> pendingInvites = new HashMap<>();
     private final Map<String, UUID> guildStorageLock = new HashMap<>();
     private final MessageManager messageManager;
-    private final Set<UUID> guildChatMode = new HashSet<>();
-    private static final Map<String, Hologram> hologramMap = new HashMap<>();
+    private final Set<UUID> guildChatMode = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, Map<String, List<UUID>>> itemRequests = new HashMap<>();
     public static final int[] DONATE_SLOTS = {
             0,1,2,3,4,5,6,
@@ -90,11 +71,11 @@ public class GuildManager {
 
         String name = rawName.trim();
 
-        if (name.length() < 3 || name.length() > 16) {
+        if (!name.matches("[A-Za-z0-9_-]{3,16}")) {
             return CreateResult.INVALID_NAME;
         }
 
-        if (guilds.containsKey(name)) {
+        if (guilds.keySet().stream().anyMatch(k->k.equalsIgnoreCase(name))) {
             return CreateResult.NAME_EXISTS;
         }
 
@@ -122,18 +103,6 @@ public class GuildManager {
         Member member = guild.getMembers().get(uuid);
         if (member == null) return false;
 
-        // Remove WG region
-        if (guild.getBaseID() != null) {
-            World world = BaseData.getWorldByBaseID(guild.getBaseID());
-            if (world != null) {
-                BaseRegionManager.removeMemberFromRegion(
-                        guild.getBaseID(),
-                        member.getName(),
-                        world
-                );
-            }
-        }
-
         guild.kickMember(uuid);
         saveGuildSync(guild.getName());
 
@@ -150,20 +119,6 @@ public class GuildManager {
             return false;
         }
 
-        // Kick toàn bộ member khỏi region
-        if (guild.getBaseID() != null) {
-            World world = BaseData.getWorldByBaseID(guild.getBaseID());
-            if (world != null) {
-                for (Member m : guild.getMembers().values()) {
-                    BaseRegionManager.removeMemberFromRegion(
-                            guild.getBaseID(),
-                            m.getName(),
-                            world
-                    );
-                }
-            }
-        }
-
         broadcastToGuild(plugin, guild,
                 "§cGuild đã bị disband bởi §e" + leader.getName());
 
@@ -176,31 +131,13 @@ public class GuildManager {
         // 1. Xóa khỏi danh sách bộ nhớ
         Guild guild = guilds.remove(name);
 
-        // 3. Nếu có base, xóa base
-        if (guild != null && guild.getBaseID() != null) {
-            String baseId = guild.getBaseID();
-
-            // Xóa hologram
-            BaseHologramManager.removeHologram(baseId);
-            BaseHologramManager.removeHologram("chest_" + baseId); // Nếu có hologram trên chest
-
-            // Xóa vùng bảo vệ nếu có (WorldGuard)
-            World baseWorld = BaseData.getWorldByBaseID(baseId);
-            if (baseWorld != null) {
-                BaseRegionManager.removeBaseRegion(baseId, baseWorld);
-            }
-
-            // Xóa base khỏi hệ thống
-            BaseData.removeBaseById(baseId);
-        }
-
         File guildFile = new File(guildFolder, name + ".json");
         if (guildFile.exists()) {
             guildFile.delete();
         }
 
         // Log
-        Bukkit.getLogger().info("Đã xóa guild '" + name + "' cùng với base và hologram liên quan.");
+        Bukkit.getLogger().info("Đã xóa guild '" + name + "'");
     }
 
     public Guild getGuild(String name) {
@@ -237,7 +174,6 @@ public class GuildManager {
                     try (FileReader reader = new FileReader(file)) {
                         Guild guild = gson.fromJson(reader, Guild.class);
                         guild.setPlugin(plugin);
-                        guild.loadSharedStorage();
                         synchronized (guilds) {
                             guilds.put(guild.getName(), guild); // ✅ normalize key
                         }
@@ -259,7 +195,7 @@ public class GuildManager {
                     this.cancel();
                 }
             }
-        }.runTaskTimerAsynchronously(plugin, 0L, 2L);
+        }.runTaskTimer(plugin, 0L, 2L);
     }
 
 
@@ -313,8 +249,11 @@ public class GuildManager {
         if (guild != null) {
             guild.saveSharedStorage();
 
-            try (FileWriter writer = new FileWriter(new File(guildFolder, name + ".json"))) {
-                gson.toJson(guild, writer);
+            try {
+                java.nio.file.Path dst=new File(guildFolder,name+".json").toPath();
+                java.nio.file.Path tmp=java.nio.file.Files.createTempFile(guildFolder.toPath(),"guild-",".tmp");
+                java.nio.file.Files.writeString(tmp,gson.toJson(guild),java.nio.charset.StandardCharsets.UTF_8);
+                try{java.nio.file.Files.move(tmp,dst,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}catch(java.nio.file.AtomicMoveNotSupportedException ex){java.nio.file.Files.move(tmp,dst,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -323,26 +262,17 @@ public class GuildManager {
 
     public void addMember(String guildName, String playerName, UUID memberId, String rankName, String memberType, int points) {
         Guild guild = getGuild(guildName);
-        if (guild != null && !guild.hasMember(memberId)) {
+        if (guild != null && guilds.values().stream().noneMatch(g->g.hasMember(memberId))) {
             Guild.RankType rank;
             try {
                 // Chuyển rankName string thành RankType enum (chuyển "-" thành "_" và uppercase)
-                rank = Guild.RankType.valueOf(rankName.toUpperCase().replace("-", "_"));
+                rank = Guild.RankType.parse(rankName);
             } catch (IllegalArgumentException e) {
                 // Nếu rank không hợp lệ thì dùng MEMBER mặc định
                 rank = Guild.RankType.MEMBER;
             }
             guild.addMember(memberId, playerName, rank, memberType, points);
-            if (guild.getBaseID() != null && !guild.getBaseID().isEmpty()) {
-                String baseID = guild.getBaseID();
-                World world = BaseData.getWorldByBaseID(guild.getBaseID());
-                if (world != null) {
-                    BaseRegionManager.addMemberToRegion(baseID, playerName, world);
-                } else {
-                    // Xử lý khi không tìm thấy world, ví dụ log hoặc bỏ qua
-                    Bukkit.getLogger().info("Không tìm thấy world cho baseID: " + baseID);
-                }
-            }
+            saveGuildSync(guildName);
         }
     }
 
@@ -350,15 +280,8 @@ public class GuildManager {
         Guild guild = getGuild(guildName);
         if (guild == null || !guild.hasMember(targetId)) return false;
 
-        Member member = guild.getMembers().get(targetId);
-        World world = BaseData.getWorldByBaseID(guild.getBaseID());
-        if (world != null) {
-            BaseRegionManager.removeMemberFromRegion(guild.getBaseID(), member.getName(), world);
-        } else {
-            Bukkit.getLogger().info("Không tìm thấy world cho baseID: " + guild.getBaseID());
-        }
-
-        guild.kickMember(targetId);
+        if(guild.getLeader().equals(targetId))return false;
+        guild.kickMember(targetId);saveGuildSync(guildName);
         return true;
     }
 
@@ -387,11 +310,11 @@ public class GuildManager {
         String targetRankString = targetInfo.getRank();
 
         // Nếu muốn so sánh với enum RankType, cần chuyển String sang enum
-        Guild.RankType kickerRank = Guild.RankType.valueOf(kickerRankString);
-        Guild.RankType targetRank = Guild.RankType.valueOf(targetRankString);
+        Guild.RankType kickerRank = Guild.RankType.parse(kickerRankString);
+        Guild.RankType targetRank = Guild.RankType.parse(targetRankString);
 
 
-        if (kickerRank != Guild.RankType.LEADER && kickerRank != Guild.RankType.OFFICER) {
+        if (kickerRank.getLevel()<3 || kickerRank.getLevel()<=targetRank.getLevel()) {
             kicker.sendMessage("§cChỉ Leader hoặc Officer mới có quyền kick!");
             return;
         }
@@ -400,17 +323,7 @@ public class GuildManager {
             kicker.sendMessage("§cKhông thể kick Leader!");
             return;
         }
-        if (guild.getBaseID() != null && !guild.getBaseID().isEmpty()) {
-            String baseID = guild.getBaseID();
-            World world = BaseData.getWorldByBaseID(baseID);
-            if (world != null) {
-                BaseRegionManager.removeMemberFromRegion(baseID, targetInfo.getName(), world);
-            } else {
-                Bukkit.getLogger().info("Không tìm thấy world cho baseID: " + baseID);
-            }
-        }
-
-        guild.kickMember(targetId);
+        guild.kickMember(targetId);saveGuildSync(guildName);
         kicker.sendMessage("§aĐã kick thành viên " + targetInfo.getName());
     }
 
@@ -423,6 +336,8 @@ public class GuildManager {
     public void acceptInvite(Player player) {
         UUID playerId = player.getUniqueId();
         TimedInvite invite = pendingInvites.get(playerId);
+        if(getPlayerGuild(player)!=null){pendingInvites.remove(playerId);player.sendMessage("§cBạn đã thuộc một guild.");return;}
+        if(invite!=null&&getGuild(invite.getGuildName())==null){pendingInvites.remove(playerId);player.sendMessage("§cGuild không còn tồn tại.");return;}
 
         if (invite != null) {
             if (invite.isExpired()) {
@@ -483,7 +398,7 @@ public class GuildManager {
 
         Member info = guild.getMembers().get(player.getUniqueId());
         // Ở đây, rank là String lưu trong field 'rank', nếu bạn dùng "Co-Leader" làm rank
-        return info != null && info.getRank().equalsIgnoreCase("Co-Leader");
+        return info != null && Guild.RankType.parse(info.getRank())==Guild.RankType.COLEADER;
     }
 
     public void updateMemberPoints(String guildName, UUID memberId, int points) {
@@ -509,7 +424,7 @@ public class GuildManager {
         }
 
         int oldScore = info.getScore();
-        int newScore = oldScore + points;
+        int newScore = (int)Math.max(0,Math.min(Integer.MAX_VALUE,(long)oldScore+points));
 
         Bukkit.getLogger().info("[DonateDebug] Update điểm cho "
                 + info.getName()
@@ -535,11 +450,9 @@ public class GuildManager {
 
     public void addExpToGuild(Player player, int amount) {
         Guild guild = getPlayerGuild(player);
-        String baseID = guild.getBaseID();
         if (guild != null) {
             guild.addExp(amount);
             saveGuildSync(guild.getName());
-            BaseHologramManager.updateBaseHologram(baseID, guild);
         }
     }
 
@@ -587,7 +500,7 @@ public class GuildManager {
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player member : onlineMembers) {
-                String parsedMessage = PlaceholderAPI.setPlaceholders(member, formatted);
+                String parsedMessage = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")?PlaceholderAPI.setPlaceholders(member, formatted):formatted;
                 member.sendMessage(parsedMessage);
             }
         });
@@ -606,266 +519,12 @@ public class GuildManager {
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player member : onlineMembers) {
-                String parsedMessage = PlaceholderAPI.setPlaceholders(member, message);
+                String parsedMessage = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")?PlaceholderAPI.setPlaceholders(member, message):message;
                 member.sendMessage(parsedMessage);
             }
         });
     }
 
-    public static Location getCenter(Location pos1, Location pos2) {
-        if (!pos1.getWorld().equals(pos2.getWorld())) return null;
-        double x = (pos1.getX() + pos2.getX()) / 2.0;
-        double y = (pos1.getY() + pos2.getY()) / 2.0 + 1.5;  // nâng cao lên một chút
-        double z = (pos1.getZ() + pos2.getZ()) / 2.0;
-        return new Location(pos1.getWorld(), x, y, z);
-    }
-
-    public static boolean isInside(Location point, Location pos1, Location pos2) {
-        if (!point.getWorld().getName().equals(pos1.getWorld().getName()) ||
-                !pos1.getWorld().getName().equals(pos2.getWorld().getName())) {
-            return false;
-        }
-
-        double xMin = Math.min(pos1.getX(), pos2.getX());
-        double xMax = Math.max(pos1.getX(), pos2.getX());
-        double yMin = Math.min(pos1.getY(), pos2.getY());
-        double yMax = Math.max(pos1.getY(), pos2.getY());
-        double zMin = Math.min(pos1.getZ(), pos2.getZ());
-        double zMax = Math.max(pos1.getZ(), pos2.getZ());
-
-        return (point.getX() >= xMin && point.getX() <= xMax) &&
-                (point.getY() >= yMin && point.getY() <= yMax) &&
-                (point.getZ() >= zMin && point.getZ() <= zMax);
-    }
-
-    public static void pasteSchematicAtBaseAsync(Player player, JavaPlugin plugin, String baseId, String fileName) {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                try {
-                    Map<String, BaseData.BaseClaim> bases = BaseData.loadBases();
-                    BaseData.BaseClaim baseClaim = bases.get(baseId);
-
-                    if (baseClaim == null) {
-                        throw new IllegalArgumentException("Không tìm thấy base với ID: " + baseId);
-                    }
-
-                    double centerX = (baseClaim.pos1.getX() + baseClaim.pos2.getX()) / 2.0;
-                    double centerY = (baseClaim.pos1.getY() + baseClaim.pos2.getY()) / 2.0;
-                    double centerZ = (baseClaim.pos1.getZ() + baseClaim.pos2.getZ()) / 2.0;
-
-                    World world = baseClaim.pos1.getWorld();
-                    if (world == null) {
-                        throw new IllegalArgumentException("World không tồn tại: " + baseClaim.pos1.getWorld().getName());
-                    }
-
-                    Location centerLocation = new Location(world, centerX, centerY, centerZ);
-
-                    // Gọi paste async
-                    pasteSchematicAtLocationAsync(player, plugin, centerLocation, fileName);
-                } catch (Exception e) {
-                    Bukkit.getLogger().severe("[ERROR] Lỗi khi paste schematic tại base: " + e.getMessage());
-                    e.printStackTrace();
-                }
-            }
-        }.runTaskAsynchronously(plugin);
-    }
-
-    public static void pasteSchematicAtLocationAsync(Player player, JavaPlugin plugin, Location centerLocation, String fileName) {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                try {
-                    File schematicFile = new File(plugin.getDataFolder(), "schem/" + fileName);
-                    if (!schematicFile.exists()) {
-                        throw new IllegalArgumentException("Schematic file không tồn tại: " + schematicFile.getPath());
-                    }
-
-                    World world = centerLocation.getWorld();
-                    if (world == null) throw new IllegalArgumentException("World không hợp lệ");
-
-                    com.sk89q.worldedit.world.World weWorld = FaweAPI.getWorld(world.getName());
-                    if (weWorld == null) throw new IllegalStateException("Không tìm thấy FAWE World");
-
-                    ClipboardFormat format = ClipboardFormats.findByFile(schematicFile);
-                    if (format == null) throw new IllegalArgumentException("Không xác định định dạng schematic");
-
-                    Clipboard clipboard;
-                    try (ClipboardReader reader = format.getReader(new FileInputStream(schematicFile))) {
-                        clipboard = reader.read();
-                    }
-
-                    Region region = clipboard.getRegion();
-                    BlockVector3 min = region.getMinimumPoint();
-                    BlockVector3 max = region.getMaximumPoint();
-                    BlockVector3 schematicCenter = BlockVector3.at(
-                            (min.getBlockX() + max.getBlockX()) / 2,
-                            (min.getBlockY() + max.getBlockY()) / 2,
-                            (min.getBlockZ() + max.getBlockZ()) / 2
-                    );
-
-                    Location playerLoc = player.getLocation();
-                    BlockVector3 pasteLocation = BlockVector3.at(
-                            centerLocation.getBlockX() + 1,
-                            playerLoc.getBlockY(),
-                            centerLocation.getBlockZ()
-                    );
-
-                    // Dán async bằng FAWE
-                    EditSession editSession = WorldEdit.getInstance().newEditSessionBuilder()
-                            .world(weWorld)
-                            .build();
-
-                    ClipboardHolder holder = new ClipboardHolder(clipboard);
-                    Operation operation = holder.createPaste(editSession)
-                            .to(pasteLocation)
-                            .ignoreAirBlocks(false)
-                            .build();
-
-                    Operations.complete(operation);
-                    editSession.flushSession();
-
-                    Bukkit.getLogger().info("[Schematic] Dán schematic thành công tại: " + pasteLocation);
-
-                } catch (Exception e) {
-                    Bukkit.getLogger().severe("[Schematic] Lỗi async: " + e.getMessage());
-                    e.printStackTrace();
-                }
-            }
-        }.runTaskAsynchronously(plugin);
-    }
-
-    // Phương thức cập nhật level cho base sau khi paste thành công
-    public static void updateBaseLevel(String baseId, int newLevel) {
-        try {
-            Map<String, BaseData.BaseClaim> bases = BaseData.loadBases();
-            BaseData.BaseClaim baseClaim = bases.get(baseId);
-
-            if (baseClaim != null) {
-                baseClaim.level = newLevel;
-
-                // Lưu lại vào file
-                try (Writer writer = new FileWriter(BaseData.getBaseFile())) {
-                    Gson gson = new GsonBuilder()
-                            .registerTypeAdapter(Location.class, new BaseData.LocationAdapter())
-                            .setPrettyPrinting()
-                            .create();
-                    gson.toJson(bases, writer);
-
-                    Bukkit.getLogger().info("[DEBUG] Đã cập nhật level " + newLevel + " cho base " + baseId);
-                }
-            }
-        } catch (Exception e) {
-            Bukkit.getLogger().severe("[ERROR] Lỗi khi cập nhật level base: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
-
-    public static boolean saveBaseData(Map<String, BaseData.BaseClaim> allBases, Player player) {
-        try (Writer writer = new FileWriter(BaseData.getBaseFile())) {
-            new GsonBuilder()
-                    .registerTypeAdapter(Location.class, new BaseData.LocationAdapter())
-                    .setPrettyPrinting()
-                    .create()
-                    .toJson(allBases, writer);
-            return true;
-        } catch (IOException e) {
-            e.printStackTrace();
-            player.sendMessage("§cĐã xảy ra lỗi khi lưu base.");
-            return false;
-        }
-    }
-
-
-    public static int getMaxBaseLevel() {
-        return 10; // Hoặc đọc từ config
-    }
-
-    public static String getSchematicForLevel(int level) {
-        // Tên file schematic theo level
-        return "base_level_" + level + ".schem";
-    }
-
-    public static boolean canUpgradeBase(Guild guild, int currentLevel, int nextLevel) {
-        // Kiểm tra điều kiện upgrade
-        UpgradeRequirement req = getUpgradeRequirement(nextLevel);
-
-        // Kiểm tra số thành viên
-        if (guild.getMembers().size() < req.minMembers) {
-            return false;
-        }
-
-        // Kiểm tra tiền guild (nếu có hệ thống economy)
-        // if (guild.getMoney() < req.cost) return false;
-
-        // Kiểm tra items trong kho guild (nếu có)
-        // if (!guild.hasItems(req.requiredItems)) return false;
-
-        return true;
-    }
-
-    public static void consumeUpgradeResources(Guild guild, int level) {
-        // Trừ resources khi upgrade thành công
-        UpgradeRequirement req = getUpgradeRequirement(level);
-
-        // guild.removeMoney(req.cost);
-        // guild.removeItems(req.requiredItems);
-
-        // Lưu lại guild data
-    }
-
-    public static UpgradeRequirement getUpgradeRequirement(int level) {
-        // Định nghĩa điều kiện upgrade cho từng level
-        UpgradeRequirement req = new UpgradeRequirement();
-
-        switch (level) {
-            case 1:
-                req.minMembers = 3;
-                req.cost = 1000;
-                break;
-            case 2:
-                req.minMembers = 5;
-                req.cost = 2500;
-                break;
-            case 3:
-                req.minMembers = 8;
-                req.cost = 5000;
-                break;
-            case 4:
-                req.minMembers = 12;
-                req.cost = 10000;
-                break;
-            case 5:
-                req.minMembers = 15;
-                req.cost = 20000;
-                break;
-            default:
-                req.minMembers = level * 3;
-                req.cost = level * level * 1000;
-                break;
-        }
-
-        return req;
-    }
-
-    public static void showUpgradeRequirements(Player player, int level) {
-        UpgradeRequirement req = getUpgradeRequirement(level);
-
-        player.sendMessage("§c§l=== ĐIỀU KIỆN UPGRADE LEVEL " + level + " ===");
-        player.sendMessage("§7• Số thành viên tối thiểu: §f" + req.minMembers);
-        player.sendMessage("§7• Chi phí: §6" + req.cost + " coins");
-        // Thêm các điều kiện khác nếu có
-    }
-
-    // Class để lưu điều kiện upgrade
-    public static class UpgradeRequirement {
-        public int minMembers;
-        public int cost;
-        // Có thể thêm Map<Material, Integer> requiredItems;
-    }
-
-
-    //STORAGE
     public Map<String, List<UUID>> getItemRequestMap(String guildName) {
         return itemRequests.getOrDefault(guildName, new HashMap<>());
     }
@@ -963,291 +622,8 @@ public class GuildManager {
     }
 
 
-    public static void clearBaseAreaAsync(JavaPlugin plugin, String baseId, BaseData.BaseClaim base) {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (base == null || base.pos1 == null || base.pos2 == null || base.pos1.getWorld() == null) {
-                    Bukkit.getLogger().warning("[BaseClear] Debug base: base=" + base +
-                            ", pos1=" + (base != null ? base.pos1 : "null") +
-                            ", pos2=" + (base != null ? base.pos2 : "null") +
-                            ", world=" + (base != null && base.pos1 != null ? base.pos1.getWorld() : "null"));
-                    Bukkit.getLogger().warning("[BaseClear] Dữ liệu base không hợp lệ cho: " + baseId);
-                    return;
-                }
-
-                World world = base.pos1.getWorld();
-                com.sk89q.worldedit.world.World weWorld = FaweAPI.getWorld(world.getName());
-                if (weWorld == null) {
-                    Bukkit.getLogger().warning("[BaseClear] Không thể lấy FAWE world cho: " + world.getName());
-                    return;
-                }
-
-                BlockVector3 min = BlockVector3.at(
-                        Math.min(base.pos1.getBlockX(), base.pos2.getBlockX()),
-                        Math.min(base.pos1.getBlockY(), base.pos2.getBlockY()),
-                        Math.min(base.pos1.getBlockZ(), base.pos2.getBlockZ())
-                );
-
-                BlockVector3 max = BlockVector3.at(
-                        Math.max(base.pos1.getBlockX(), base.pos2.getBlockX()),
-                        Math.max(base.pos1.getBlockY(), base.pos2.getBlockY()) + 20,
-                        Math.max(base.pos1.getBlockZ(), base.pos2.getBlockZ())
-                );
-
-                CuboidRegion region = new CuboidRegion(weWorld, min, max);
-
-                new BukkitRunnable() {
-                    @Override
-                    public void run() {
-                        try (EditSession editSession = WorldEdit.getInstance().newEditSession(weWorld)) {
-                            editSession.setFastMode(true);
-                            editSession.setReorderMode(EditSession.ReorderMode.MULTI_STAGE);
-                            editSession.setBlocks(region, BlockTypes.AIR.getDefaultState());
-                            Bukkit.getLogger().info("[BaseClear] Đã xoá thành công công trình trong base '" + baseId + "'");
-                        } catch (Exception e) {
-                            Bukkit.getLogger().severe("[BaseClear] Lỗi khi xoá base: " + baseId);
-                            e.printStackTrace();
-                        }
-                    }
-                }.runTask(plugin);
-            }
-        }.runTaskAsynchronously(plugin);
-    }
-
-    public void upgradeBaseAsync(Player player, Guild guild, String baseId, int nextLevel) {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                try {
-                    String schematicName = getSchematicForLevel(nextLevel);
-                    Map<String, BaseData.BaseClaim> bases = BaseData.loadBases();
-                    BaseData.BaseClaim baseClaim = bases.get(baseId);
-
-                    if (baseClaim == null) {
-                        player.sendMessage("§cKhông tìm thấy base để upgrade.");
-                        return;
-                    }
-
-                    double centerX = (baseClaim.pos1.getX() + baseClaim.pos2.getX()) / 2.0;
-                    double centerY = (baseClaim.pos1.getY() + baseClaim.pos2.getY()) / 2.0;
-                    double centerZ = (baseClaim.pos1.getZ() + baseClaim.pos2.getZ()) / 2.0;
-                    Location centerLocation = new Location(baseClaim.pos1.getWorld(), centerX, centerY, centerZ);
-
-                    File schematicFile = new File(plugin.getDataFolder(), "schem/" + schematicName);
-                    ClipboardFormat format = ClipboardFormats.findByFile(schematicFile);
-                    if (format == null) throw new IllegalArgumentException("Định dạng schematic không hợp lệ");
-
-                    Clipboard clipboard;
-                    try (ClipboardReader reader = format.getReader(new FileInputStream(schematicFile))) {
-                        clipboard = reader.read();
-                    }
-
-                    Region region = clipboard.getRegion();
-                    int width = region.getWidth();
-                    int height = region.getHeight();
-                    int length = region.getLength();
-
-                    Location playerLoc = player.getLocation();
-                    BlockVector3 pasteLocation = BlockVector3.at(
-                            (int) Math.floor(centerLocation.getX()),
-                            (int) playerLoc.getY(),
-                            (int) Math.floor(centerLocation.getZ()));
-
-                    com.sk89q.worldedit.world.World weWorld = FaweAPI.getWorld(centerLocation.getWorld().getName());
-                    if (weWorld == null) throw new IllegalStateException("FAWE world không tồn tại");
-
-                    new BukkitRunnable() {
-                        @Override
-                        public void run() {
-                            try (EditSession editSession = WorldEdit.getInstance().newEditSession(weWorld)) {
-                                ClipboardHolder clipboardHolder = new ClipboardHolder(clipboard);
-                                Operation operation = clipboardHolder.createPaste(editSession)
-                                        .to(pasteLocation)
-                                        .ignoreAirBlocks(false)
-                                        .build();
-                                Operations.complete(operation);
-
-                                // ✅ Các bước sau khi paste xong
-                                updateBaseLevel(baseId, nextLevel);
-                                consumeUpgradeResources(guild, nextLevel);
-
-                                Location holoLoc = centerLocation.clone().add(0, 2, 0);
-                                BaseHologramManager.updateBaseHologram(baseId, guild);
-
-                                player.sendMessage("§a§lUPGRADE THÀNH CÔNG!");
-                                player.sendMessage("§eBase đã được nâng cấp lên level §6" + nextLevel);
-                                player.sendMessage("§7Kích thước schematic: §f" + width + "x" + height + "x" + length);
-
-                                broadcastToGuild(plugin, guild,
-                                        "§6" + player.getName() + " §ađã nâng cấp base lên level §6" + nextLevel + "§a!");
-
-                            } catch (Exception e) {
-                                player.sendMessage("§cLỗi khi paste schematic: " + e.getMessage());
-                                e.printStackTrace();
-                            }
-                        }
-                    }.runTask(plugin);
-
-                } catch (Exception e) {
-                    player.sendMessage("§cLỗi khi chuẩn bị upgrade: " + e.getMessage());
-                    e.printStackTrace();
-                }
-            }
-        }.runTaskAsynchronously(plugin);
-    }
-
-    public static boolean isPlayerInsideBase(Player player, BaseData.BaseClaim base) {
-        if (player == null || base == null || base.pos1 == null || base.pos2 == null) return false;
-
-        Location loc = player.getLocation();
-        Location pos1 = base.pos1;
-        Location pos2 = base.pos2;
-
-        // Kiểm tra cùng thế giới
-        if (!loc.getWorld().getName().equals(pos1.getWorld().getName())) return false;
-
-        // Lấy min/max cho từng trục
-        double minX = Math.min(pos1.getX(), pos2.getX());
-        double maxX = Math.max(pos1.getX(), pos2.getX());
-        double minY = Math.min(pos1.getY(), pos2.getY());
-        double maxY = Math.max(pos1.getY(), pos2.getY()) + 50;
-        double minZ = Math.min(pos1.getZ(), pos2.getZ());
-        double maxZ = Math.max(pos1.getZ(), pos2.getZ());
-
-        // Kiểm tra tọa độ người chơi có nằm trong vùng không
-        return loc.getX() >= minX && loc.getX() <= maxX &&
-                loc.getY() >= minY && loc.getY() <= maxY &&
-                loc.getZ() >= minZ && loc.getZ() <= maxZ;
-    }
-
-    public static boolean isPlayerInTheirOwnBase(Player player) {
-        if (player == null) return false;
-
-        Guild guild = GuildManager.getInstance().getPlayerGuild(player);
-        if (guild == null || guild.getBaseID() == null) return false;
-
-        BaseData.BaseClaim base = BaseData.getBaseClaim(guild.getBaseID());
-        if (base == null) return false;
-
-        return isPlayerInsideBase(player, base);
-    }
-
-    //api public
     public boolean isInGuildChat(UUID playerId) {
         return guildChatMode.contains(playerId);
     }
-
-    public static boolean hasGuildWithBase(Player player) {
-        if (player == null) return false;
-
-        Guild guild = GuildManager.getInstance().getPlayerGuild(player);
-        if (guild == null) return false;
-
-        String baseId = guild.getBaseID();
-        if (baseId == null || BaseData.getBaseClaim(baseId) == null) return false;
-
-        return true;
-    }
-
-    public static Location getSafeRandomLocationInOwnBase(Player player) {
-        if (player == null) return null;
-
-        Guild guild = GuildManager.getInstance().getPlayerGuild(player);
-        if (guild == null || guild.getBaseID() == null) return null;
-
-        BaseData.BaseClaim base = BaseData.getBaseClaim(guild.getBaseID());
-        if (base == null || base.pos1 == null || base.pos2 == null) return null;
-
-        Location pos1 = base.pos1;
-        Location pos2 = base.pos2;
-
-        World world = pos1.getWorld();
-        if (world == null || !world.equals(pos2.getWorld())) return null;
-
-        int minX = Math.min(pos1.getBlockX(), pos2.getBlockX());
-        int maxX = Math.max(pos1.getBlockX(), pos2.getBlockX());
-        int minZ = Math.min(pos1.getBlockZ(), pos2.getBlockZ());
-        int maxZ = Math.max(pos1.getBlockZ(), pos2.getBlockZ());
-
-        Random random = new Random();
-        int tries = 0, maxTries = 30;
-
-        while (tries < maxTries) {
-            int x = random.nextInt(maxX - minX + 1) + minX;
-            int z = random.nextInt(maxZ - minZ + 1) + minZ;
-            int y = world.getHighestBlockYAt(x, z);
-
-            Location checkLoc = new Location(world, x + 0.5, y, z + 0.5);
-            Material ground = checkLoc.clone().subtract(0, 1, 0).getBlock().getType();
-            Material head = checkLoc.getBlock().getType();
-            Material above = checkLoc.clone().add(0, 1, 0).getBlock().getType();
-
-            // Điều kiện an toàn:
-            boolean solidGround = ground.isSolid() && !ground.name().toLowerCase().contains("lava") && !ground.name().toLowerCase().contains("water");
-            boolean hasHeadroom = head == Material.AIR && above == Material.AIR;
-
-            if (solidGround && hasHeadroom) {
-                return checkLoc;
-            }
-
-            tries++;
-        }
-
-        Bukkit.getLogger().warning("[BaseSpawn] Không tìm được vị trí an toàn trong base sau " + maxTries + " lần thử.");
-        return null;
-    }
-
-    public static Location getFirstChestInBase(BaseData.BaseClaim base) {
-        if (base == null || base.pos1 == null || base.pos2 == null) return null;
-
-        World world = base.pos1.getWorld();
-        if (world == null || !world.equals(base.pos2.getWorld())) return null;
-
-        int minX = Math.min(base.pos1.getBlockX(), base.pos2.getBlockX());
-        int maxX = Math.max(base.pos1.getBlockX(), base.pos2.getBlockX());
-        int minZ = Math.min(base.pos1.getBlockZ(), base.pos2.getBlockZ());
-        int maxZ = Math.max(base.pos1.getBlockZ(), base.pos2.getBlockZ());
-
-        int minY = -64;
-        int maxY = 80;
-
-        for (int y = minY; y <= maxY; y++) {
-            for (int x = minX; x <= maxX; x++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    Chunk chunk = world.getChunkAt(x >> 4, z >> 4);
-                    if (!chunk.isLoaded()) chunk.load(true);
-
-                    Location loc = new Location(world, x, y, z);
-                    Material type = loc.getBlock().getType();
-
-                    if (type == Material.CHEST || type == Material.TRAPPED_CHEST) {
-                        Bukkit.getLogger().info("[DEBUG] Đã tìm thấy chest tại: " + loc);
-                        return loc;
-                    }
-                }
-            }
-        }
-
-        Bukkit.getLogger().warning("[DEBUG] Không tìm thấy chest nào trong base.");
-        return null;
-    }
-
-    public static Guild getGuildByBaseId(String baseId) {
-        for (Guild guild : guilds.values()) {
-            String guildBaseId = guild.getBaseID();
-            if (guildBaseId == null) {
-                Bukkit.getLogger().warning("[DEBUG] Guild '" + guild.getName() + "' chưa có baseID.");
-                continue;
-            }
-
-            if (guildBaseId.equals(baseId)) {
-                return guild;
-            }
-        }
-
-        return null;
-    }
-
 
 }
