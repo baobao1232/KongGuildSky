@@ -30,7 +30,7 @@ public class Guild {
 
     private int level = 1;
     private int exp = 0;
-    private String baseID = null;
+
     private double money = 0.0;
     private transient JavaPlugin plugin;
     private String createDate; // yyyy-MM-dd
@@ -47,7 +47,7 @@ public class Guild {
         addMember(leader, playerName, Guild.RankType.LEADER, "Leader", 0);
 
         // Tạo inventory kho chung 27 slot
-        sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
+        sharedStorageInventory = Bukkit.createInventory(null, 36, "Kho chung guild: " + name);
 
         // Load kho chung từ base64 nếu có
         loadSharedStorage();
@@ -59,7 +59,7 @@ public class Guild {
 
         // Tạo inventory nếu null (khi load lại từ file)
         if (sharedStorageInventory == null) {
-            sharedStorageInventory = Bukkit.createInventory(null, 27, "Kho chung guild: " + name);
+            sharedStorageInventory = Bukkit.createInventory(null, 36, "Kho chung guild: " + name);
         }
 
         loadSharedStorage();
@@ -110,7 +110,7 @@ public class Guild {
 
     public void addExp(int amount) {
         if (amount <= 0) return;
-        this.exp += amount;
+        this.exp=(int)Math.min(Integer.MAX_VALUE,(long)this.exp+amount);
         while (exp >= getNextLevelExp()) {
             if (level >= GuildConfig.getMaxLevel()) {
                 exp = getNextLevelExp(); // cap lại EXP
@@ -123,7 +123,7 @@ public class Guild {
 
     public void addLevel(int amount) {
         if (amount <= 0) return;
-        this.level += amount;
+        this.level=(int)Math.min(Integer.MAX_VALUE,(long)this.level+amount);
         int maxLevel = GuildConfig.getMaxLevel();
         if (this.level > maxLevel) this.level = maxLevel;
         plugin.getLogger().info("Guild " + name + " được tăng level lên " + level);
@@ -147,13 +147,7 @@ public class Guild {
         members.put(memberId, new Member(memberId, name, joinDate, rank.name(), points));
     }
 
-    public String getBaseID() {
-        return baseID;
-    }
 
-    public void setBaseID(String baseID) {
-        this.baseID = baseID;
-    }
 
     public void kickMember(UUID memberId) {
         members.remove(memberId);
@@ -250,6 +244,12 @@ public class Guild {
             return displayName;
         }
 
+        public static RankType parse(String value){
+            if(value==null)return MEMBER;
+            String v=value.toUpperCase(Locale.ROOT).replace("-","").replace("_","").replace(" ","");
+            if(v.matches("RANK[1-5]"))return fromLevel(Integer.parseInt(v.substring(4)));
+            try{return valueOf(v);}catch(IllegalArgumentException ex){return MEMBER;}
+        }
         public static RankType fromLevel(int level) {
             for (RankType r : values()) {
                 if (r.level == level) return r;
