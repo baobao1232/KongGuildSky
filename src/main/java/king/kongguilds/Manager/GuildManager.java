@@ -534,10 +534,7 @@ public class GuildManager {
     public void requestItem(String guildName, ItemStack item, UUID playerId) {
         String key = itemKey(item);
 
-        itemRequests
-                .computeIfAbsent(guildName, g -> new HashMap<>())
-                .computeIfAbsent(key, k -> new ArrayList<>())
-                .add(playerId);
+        List<UUID> queue=itemRequests.computeIfAbsent(guildName,g->new HashMap<>()).computeIfAbsent(key,k->new ArrayList<>());if(!queue.contains(playerId))queue.add(playerId);
     }
 
     public List<UUID> getItemRequesters(String guildName, ItemStack item) {
@@ -559,35 +556,22 @@ public class GuildManager {
     }
 
     public String itemKey(ItemStack item) {
-        return item.getType().toString() + ":" + item.getDurability();
+        return Base64.getEncoder().encodeToString(item.serializeAsBytes());
     }
 
-    public void approveRequest(Player leader, ItemStack item) {
-        Guild g = getPlayerGuild(leader);
-        List<UUID> requesters = getItemRequesters(g.getName(), item);
-
-        if (requesters.isEmpty()) {
-            leader.sendMessage("§cKhông có ai xin item này.");
-            return;
-        }
-
-        UUID approved = requesters.get(0);
-        Player approvedPlayer = Bukkit.getPlayer(approved);
-        if (approvedPlayer != null) {
-            approvedPlayer.getInventory().addItem(item);
-            approvedPlayer.sendMessage("§aYêu cầu item của bạn đã được duyệt.");
-        }
-
-        // Tự động từ chối các người còn lại
-        for (int i = 1; i < requesters.size(); i++) {
-            UUID denied = requesters.get(i);
-            Player deniedPlayer = Bukkit.getPlayer(denied);
-            if (deniedPlayer != null) {
-                deniedPlayer.sendMessage("§cYêu cầu item của bạn bị từ chối (người khác đã được duyệt).");
-            }
-        }
-
-        clearItemRequest(g.getName(), item);
+    public void approveRequest(Player leader, ItemStack item){
+        Guild g=getPlayerGuild(leader);if(g==null)return;
+        Member actor=g.getMembers().get(leader.getUniqueId());if(actor==null||Guild.RankType.parse(actor.getRank()).getLevel()<4)return;
+        ItemStack real=getItemFromStorageByKey(g,itemKey(item));if(real==null){leader.sendMessage("§cVật phẩm không còn trong kho.");return;}
+        List<UUID> requests=getItemRequesters(g.getName(),real);if(requests.isEmpty())return;
+        UUID id=requests.get(0);Player p=Bukkit.getPlayer(id);Member member=g.getMembers().get(id);
+        if(member==null){requests.remove(0);leader.sendMessage("§cNgười xin đã rời guild.");return;}
+        if(p==null){leader.sendMessage("§cNgười xin đang offline.");return;}
+        int cost=ItemValueCalculator.points(real);if(cost<=0||member.getScore()<cost){leader.sendMessage("§cKhông đủ điểm.");return;}
+        int room=0;for(ItemStack slot:p.getInventory().getStorageContents()){if(slot==null||slot.getType().isAir())room+=real.getMaxStackSize();else if(slot.isSimilar(real))room+=Math.max(0,real.getMaxStackSize()-slot.getAmount());}
+        if(room<real.getAmount()){leader.sendMessage("§cTúi đồ người nhận đã đầy.");return;}
+        ItemStack grant=real.clone();removeItemFromStorage(g,real);updateMemberPoints(g.getName(),id,-cost);
+        p.getInventory().addItem(grant);clearItemRequest(g.getName(),grant);saveGuildSync(g.getName());p.sendMessage("§aĐã nhận vật phẩm từ kho Guild.");
     }
 
     public ItemStack getItemFromStorageByKey(Guild guild, String key) {
